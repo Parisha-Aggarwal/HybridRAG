@@ -44,7 +44,7 @@ FAISSRetriever          BM25Retriever
 | Sparse retrieval | BM25 (rank_bm25) | Keyword match, catches exact terms |
 | Embedding model | sentence-transformers | CPU-friendly, 80MB, strong quality |
 | Reranker | cross-encoder/ms-marco-MiniLM | Joint query-doc scoring, more accurate |
-| LLM | Gemini 1.5 Flash (google-genai) | Free tier, fast, good at grounded QA |
+| LLM | Gemini 2.5 Flash (google-genai) | Free tier, fast, good at grounded QA |
 | API | FastAPI + uvicorn | Async, auto-docs at /docs |
 | UI | Streamlit | Fast to build, shows all scores |
 | Storage | SQLite + SQLAlchemy | Zero setup, stores feedback + logs |
@@ -76,6 +76,7 @@ rag_system/
 │   │   ├── chunker.py         # Fixed / Overlap / Semantic chunking
 │   │   ├── embedder.py        # EmbeddingModel wrapper
 │   │   └── pipeline.py        # Ingestion orchestrator
+        └── parser.py          # To parse different file types -pdf, docx etc
 │   ├── retrieval/
 │   │   ├── dense.py           # FAISSRetriever
 │   │   ├── sparse.py          # BM25Retriever
