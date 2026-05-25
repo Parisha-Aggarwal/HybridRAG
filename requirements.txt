@@ -1,0 +1,11 @@
+sentence-transformers==5.4.1
+faiss-cpu
+rank_bm25
+google-genai
+fastapi
+uvicorn
+pydantic-settings>=2.0
+sqlalchemy
+python-dotenv
+rich
+streamlit

@@ -1,0 +1,202 @@
+[
+  {
+    "question": "What is machine learning?",
+    "answer": "Machine learning is a branch of artificial intelligence that enables computers to learn from data without being explicitly programmed.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What are the three main types of machine learning?",
+    "answer": "The three main types are supervised learning, unsupervised learning, and reinforcement learning.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "How does supervised learning work?",
+    "answer": "Supervised learning uses labeled training data where the correct answer is already known. The model learns to distinguish between labeled examples.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is unsupervised learning?",
+    "answer": "Unsupervised learning works with unlabeled data where the algorithm must find structure on its own, such as clustering similar data points together.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is reinforcement learning?",
+    "answer": "Reinforcement learning trains an agent through trial and error, receiving rewards or penalties for actions to learn a policy that maximizes cumulative reward.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is K-means clustering?",
+    "answer": "K-means clustering is a popular unsupervised learning approach that groups similar data points together.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is a neural network?",
+    "answer": "A neural network is a computational model inspired by the human brain, consisting of layers of nodes called neurons that receive inputs, multiply them by learned weights, add a bias, and pass the result through an activation function.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What are the three types of layers in a neural network?",
+    "answer": "The three types are the input layer which receives raw data, hidden layers which transform data through weighted connections, and the output layer which produces the final prediction.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is deep learning?",
+    "answer": "Deep learning refers to neural networks with many hidden layers, giving rise to the term deep neural networks.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is backpropagation?",
+    "answer": "Backpropagation is the training process for neural networks where gradients are computed using the chain rule of calculus and propagated backward through the network to update weights.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is a loss function?",
+    "answer": "A loss function measures how wrong a prediction is, for example mean squared error for regression or cross-entropy loss for classification.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is gradient descent?",
+    "answer": "Gradient descent updates each weight in the direction that reduces the loss, using gradients computed during backpropagation.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is a learning rate?",
+    "answer": "The learning rate is a critical hyperparameter that controls the size of weight update steps. Too high and the model diverges, too low and training is slow.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What are Adam and RMSprop?",
+    "answer": "Adam and RMSprop are modern optimizers that adapt the learning rate automatically during training.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What are convolutional neural networks used for?",
+    "answer": "Convolutional neural networks are specialized for image data and power facial recognition, medical image analysis, and self-driving car vision systems.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "How do convolutional layers work?",
+    "answer": "Convolutional layers apply small filters called kernels across the image, where each filter detects a specific feature like edges or textures.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What are pooling layers?",
+    "answer": "Pooling layers reduce spatial dimensions in convolutional neural networks, making the network more efficient.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What are recurrent neural networks?",
+    "answer": "Recurrent neural networks handle sequential data like text or time series by maintaining a hidden state that carries information from previous steps.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What problem do LSTMs solve?",
+    "answer": "Long Short-Term Memory networks solve the vanishing gradient problem in vanilla RNNs, allowing them to remember information over long sequences.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is the Transformer architecture?",
+    "answer": "The Transformer architecture was introduced in the 2017 paper Attention is All You Need and replaced recurrent networks with a self-attention mechanism.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is self-attention?",
+    "answer": "Self-attention allows every word in a sentence to directly attend to every other word, capturing long-range dependencies efficiently.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What are queries keys and values in attention?",
+    "answer": "The attention mechanism computes three matrices from the input: queries, keys, and values. The attention score is the dot product of query and key vectors, scaled and passed through softmax.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is multi-head attention?",
+    "answer": "Multi-head attention runs the attention process in parallel across multiple heads, each learning different types of relationships.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is BERT?",
+    "answer": "BERT stands for Bidirectional Encoder Representations from Transformers. It uses the encoder half of the Transformer and is pre-trained on masked language modeling and next sentence prediction.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "How are GPT models trained?",
+    "answer": "GPT models use the decoder half of the Transformer and are trained on next-token prediction: given all previous tokens, predict the next one.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is few-shot learning?",
+    "answer": "Few-shot learning is the ability of large scaled GPT models to solve new tasks from just a few examples in the prompt without updating weights.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is Retrieval Augmented Generation?",
+    "answer": "RAG combines a retrieval system with a language model. When a question arrives, a retriever searches a knowledge base for relevant documents which are injected into the prompt as context.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What are the advantages of RAG?",
+    "answer": "RAG can access up-to-date information without retraining, provides source attribution, and reduces hallucination by anchoring the model to retrieved facts.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is dense retrieval?",
+    "answer": "Dense retrieval embeds both documents and queries into vectors and finds nearest neighbors using cosine similarity.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is BM25?",
+    "answer": "BM25 is a sparse retrieval method that uses keyword matching for document retrieval.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is Reciprocal Rank Fusion?",
+    "answer": "Reciprocal Rank Fusion is a method to merge results from different retrievers by combining their rankings rather than their raw scores.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is overfitting?",
+    "answer": "Overfitting is when a model performs well on training data but poorly on new data because it has memorized training examples rather than learning generalizable patterns.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is L2 regularization?",
+    "answer": "L2 regularization is a technique that combats overfitting by penalizing large weights.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is dropout?",
+    "answer": "Dropout is a regularization technique that randomly zeros out neurons during training to combat overfitting.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is cross-validation?",
+    "answer": "Cross-validation divides training data into K folds, trains K separate models and averages performance to properly evaluate a model.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What metrics are used for classification?",
+    "answer": "Classification metrics include accuracy, precision, recall, and F1-score.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is Bayesian optimization?",
+    "answer": "Bayesian optimization uses past evaluations to decide which hyperparameters to try next during hyperparameter tuning.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is PCA?",
+    "answer": "Principal Component Analysis is an unsupervised dimensionality reduction technique that compresses data while preserving important structure.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is AlphaGo?",
+    "answer": "AlphaGo is a game-playing AI system powered by reinforcement learning.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  },
+  {
+    "question": "What is fine-tuning in machine learning?",
+    "answer": "Fine-tuning adapts pre-trained models like BERT to specific downstream tasks using a small labeled dataset, achieving state-of-the-art performance.",
+    "relevant_doc_ids": ["ml_intro.txt"]
+  }
+]

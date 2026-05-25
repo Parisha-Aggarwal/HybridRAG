@@ -1,0 +1,212 @@
+"""
+src/api/main.py
+---------------
+FastAPI server exposing the RAG pipeline as HTTP endpoints.
+
+Endpoints:
+  POST /ingest       — Add a document to the indexes
+  POST /query        — Ask a question, get an answer + sources
+  POST /feedback     — Submit thumbs up/down for a response
+  GET  /stats        — See feedback stats
+  GET  /health       — Health check (useful for monitoring)
+
+Why FastAPI?
+  - Async-ready (important for I/O — API calls to Gemini)
+  - Auto-generates Swagger UI at /docs (visit it in your browser!)
+  - Pydantic models give you automatic input validation + clear error messages
+  - Industry standard for ML inference APIs
+"""
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from typing import Optional, List
+from contextlib import asynccontextmanager
+
+from src.rag_pipeline import RAGPipeline, RAGResponse, SourceChunk
+from src.feedback.store import FeedbackStore
+
+# ── Lifespan: initialize heavy components once at startup ──────
+# (instead of re-loading models on every request)
+
+pipeline: Optional[RAGPipeline] = None
+feedback_store: Optional[FeedbackStore] = None
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global pipeline, feedback_store
+    print("[API] Starting up — loading models...")
+    pipeline = RAGPipeline()
+    feedback_store = FeedbackStore()
+    print("[API] Ready to serve requests!")
+    yield
+    print("[API] Shutting down...")
+
+app = FastAPI(
+    title="Production RAG System",
+    description="Hybrid retrieval (FAISS + BM25) with Gemini generation",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+
+# ── Request / Response models ──────────────────────────────────
+
+class IngestRequest(BaseModel):
+    text: str
+    doc_id: str
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "text": "Machine learning is a subset of artificial intelligence...",
+                "doc_id": "ml_intro.txt"
+            }
+        }
+
+class IngestResponse(BaseModel):
+    doc_id: str
+    num_chunks: int
+    message: str
+
+class QueryRequest(BaseModel):
+    question: str
+    top_k: int = 10
+    top_n: int = 4
+    use_reranker: bool = True   # NEW: toggle reranker per request
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "question": "What is backpropagation?",
+                "top_k": 10,
+                "top_n": 4,
+                "use_reranker": True,
+            }
+        }
+
+class QueryResponseModel(BaseModel):
+    query: str
+    answer: str
+    sources: List[dict]
+    latency_ms: float
+    reranker_used: bool          # NEW: tells caller if reranker ran
+    query_log_id: int
+
+class FeedbackRequest(BaseModel):
+    query_log_id: int
+    query: str
+    answer: str
+    is_positive: bool
+    comment: Optional[str] = ""
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "query_log_id": 1,
+                "query": "What is backpropagation?",
+                "answer": "Backpropagation is...",
+                "is_positive": False,
+                "comment": "Answer was too vague"
+            }
+        }
+
+
+# ── Routes ─────────────────────────────────────────────────────
+
+@app.get("/health")
+def health():
+    """Quick check that the server is running."""
+    return {"status": "ok", "model": "gemini-1.5-flash"}
+
+
+@app.post("/ingest", response_model=IngestResponse)
+def ingest(req: IngestRequest):
+    """
+    Add a document to the RAG indexes.
+    The document is chunked, embedded, and stored in FAISS + BM25.
+    """
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Text cannot be empty")
+    if not req.doc_id.strip():
+        raise HTTPException(status_code=400, detail="doc_id cannot be empty")
+
+    from src.ingestion.pipeline import IngestionPipeline
+    ingest_pipeline = IngestionPipeline(
+        embedder=pipeline.embedder,
+        dense_retriever=pipeline.dense,
+        sparse_retriever=pipeline.sparse,
+    )
+    chunks = ingest_pipeline.ingest_text(req.text, req.doc_id)
+
+    return IngestResponse(
+        doc_id=req.doc_id,
+        num_chunks=len(chunks),
+        message=f"Successfully indexed {len(chunks)} chunks from '{req.doc_id}'"
+    )
+
+
+@app.post("/query", response_model=QueryResponseModel)
+def query(req: QueryRequest):
+    """
+    Ask a question. Returns the answer, source chunks, and retrieval scores.
+    Visit /docs to try this interactively.
+    """
+    if not req.question.strip():
+        raise HTTPException(status_code=400, detail="Question cannot be empty")
+
+    response: RAGResponse = pipeline.query(
+        question=req.question,
+        top_k=req.top_k,
+        top_n=req.top_n,
+        use_reranker=req.use_reranker,
+    )
+
+    return QueryResponseModel(
+        query=response.query,
+        answer=response.answer,
+        sources=[
+            {
+                "chunk_id": s.chunk_id,
+                "doc_id": s.doc_id,
+                "text": s.text[:300] + "..." if len(s.text) > 300 else s.text,
+                "rrf_score": s.rrf_score,
+                "dense_score": s.dense_score,
+                "sparse_score": s.sparse_score,
+                "dense_rank": s.dense_rank,
+                "sparse_rank": s.sparse_rank,
+                "rerank_score": s.rerank_score,   # NEW
+            }
+            for s in response.sources
+        ],
+        latency_ms=response.latency_ms,
+        reranker_used=response.reranker_used,     # NEW
+        query_log_id=response.query_log_id,
+    )
+
+
+@app.post("/feedback")
+def feedback(req: FeedbackRequest):
+    """
+    Submit thumbs up or down for a response.
+    This data is stored and can be used to improve the system.
+    """
+    feedback_store.log_feedback(
+        query_log_id=req.query_log_id,
+        query=req.query,
+        answer=req.answer,
+        is_positive=req.is_positive,
+        comment=req.comment or "",
+    )
+    return {"message": "Feedback recorded. Thank you!"}
+
+
+@app.get("/stats")
+def stats():
+    """See overall feedback statistics."""
+    return feedback_store.get_stats()
+
+
+@app.get("/bad-responses")
+def bad_responses(limit: int = 10):
+    """Returns the most recent thumbs-down responses for review."""
+    return {"bad_responses": feedback_store.get_bad_responses(limit=limit)}

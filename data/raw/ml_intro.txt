@@ -1,0 +1,49 @@
+Introduction to Machine Learning
+
+Machine learning is a branch of artificial intelligence that enables computers to learn from data without being explicitly programmed. Instead of writing specific rules, developers train models on large datasets, allowing the system to discover patterns and make decisions on its own.
+
+There are three main types of machine learning. Supervised learning uses labeled training data where the correct answer is already known. For example, to build an email spam classifier, you provide thousands of emails already labeled as "spam" or "not spam." The model learns to distinguish between them. Common supervised learning algorithms include linear regression, decision trees, and support vector machines.
+
+Unsupervised learning works with unlabeled data. The algorithm must find structure on its own. Clustering is the most common unsupervised task — grouping similar data points together. K-means clustering and hierarchical clustering are popular approaches. Dimensionality reduction, such as Principal Component Analysis (PCA), is another unsupervised technique that compresses data while preserving important structure.
+
+Reinforcement learning trains an agent through trial and error. The agent takes actions in an environment and receives rewards or penalties. Over time it learns a policy — a strategy for choosing actions that maximizes cumulative reward. Reinforcement learning powers game-playing AI systems like AlphaGo and robotics control systems.
+
+Neural Networks and Deep Learning
+
+A neural network is a computational model inspired loosely by the human brain. It consists of layers of nodes called neurons. Each neuron receives inputs, multiplies them by learned weights, adds a bias, and passes the result through an activation function. The output feeds into the next layer.
+
+The simplest neural network has three types of layers. The input layer receives raw data. Hidden layers transform the data through weighted connections. The output layer produces the final prediction. Networks with many hidden layers are called deep neural networks, giving rise to the term deep learning.
+
+Training a neural network requires a process called backpropagation. First, a forward pass computes the prediction. The loss function measures how wrong the prediction is — for example, mean squared error for regression or cross-entropy loss for classification. Then gradients are computed: how much does each weight contribute to the error? The chain rule of calculus propagates these gradients backward through the network. Finally, gradient descent updates each weight in the direction that reduces the loss.
+
+The learning rate is a critical hyperparameter. Too high and the model overshoots the minimum and diverges. Too low and training takes forever. Modern optimizers like Adam and RMSprop adapt the learning rate automatically during training.
+
+Convolutional Neural Networks (CNNs) are specialized for image data. Instead of connecting every neuron to every other neuron, convolutional layers apply small filters (kernels) across the image. Each filter detects a specific feature like edges or textures. Pooling layers reduce spatial dimensions, making the network more efficient. CNNs power facial recognition, medical image analysis, and self-driving car vision systems.
+
+Recurrent Neural Networks (RNNs) handle sequential data like text or time series. They maintain a hidden state that carries information from previous steps. Long Short-Term Memory (LSTM) networks solve the vanishing gradient problem in vanilla RNNs, allowing them to remember information over long sequences.
+
+Transformers and Attention
+
+The Transformer architecture revolutionized natural language processing. Introduced in the 2017 paper "Attention is All You Need," Transformers replaced recurrent networks with a mechanism called self-attention. Self-attention allows every word in a sentence to directly attend to every other word, capturing long-range dependencies efficiently.
+
+The attention mechanism computes three matrices from the input: queries, keys, and values. The attention score between two tokens is the dot product of their query and key vectors, scaled and passed through a softmax. This produces attention weights that determine how much each token influences the others. Multi-head attention runs this process in parallel across multiple heads, each learning different types of relationships.
+
+BERT (Bidirectional Encoder Representations from Transformers) uses the encoder half of the Transformer. It is pre-trained on masked language modeling — randomly masking words and predicting them — and next sentence prediction. Fine-tuning BERT on a small labeled dataset achieves state-of-the-art performance on tasks like question answering and sentiment analysis.
+
+GPT models use the decoder half of the Transformer and are trained on next-token prediction: given all previous tokens, predict the next one. Scaling GPT to billions of parameters produces models capable of few-shot learning — solving new tasks from just a few examples in the prompt without updating weights.
+
+Retrieval-Augmented Generation (RAG)
+
+Large language models have a knowledge cutoff — they only know what was in their training data. Retrieval-Augmented Generation (RAG) solves this by combining a retrieval system with a language model. When a question arrives, a retriever first searches a knowledge base for relevant documents. These documents are then injected into the language model's prompt as context. The model generates an answer grounded in the retrieved information.
+
+RAG systems have several advantages. They can access up-to-date information without retraining the LLM. They provide source attribution — you can show the user exactly which documents the answer came from. They reduce hallucination because the model is anchored to retrieved facts rather than relying purely on its parametric memory.
+
+The retrieval component is critical to RAG quality. Dense retrieval embeds both documents and queries into vectors and finds nearest neighbors using cosine similarity. Sparse retrieval methods like BM25 use keyword matching. Hybrid retrieval combines both, using Reciprocal Rank Fusion to merge results from different retrievers.
+
+Evaluation and Overfitting
+
+A model that performs well on training data but poorly on new data is said to be overfitting. It has memorized the training examples rather than learning generalizable patterns. Regularization techniques combat overfitting: L2 regularization penalizes large weights, dropout randomly zeros out neurons during training, and data augmentation artificially expands the training set.
+
+The proper way to evaluate a model is to hold out a test set that is never used during training. Cross-validation divides the training data into K folds, training K separate models and averaging performance. Metrics depend on the task: accuracy, precision, recall, and F1-score for classification; mean absolute error and RMSE for regression.
+
+Hyperparameter tuning finds the best configuration: learning rate, batch size, number of layers, number of neurons per layer. Grid search exhaustively tries all combinations. Random search samples randomly and is often more efficient. Bayesian optimization uses past evaluations to decide which hyperparameters to try next.
