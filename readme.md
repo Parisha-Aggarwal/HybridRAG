@@ -116,7 +116,7 @@ rag_system/
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/yourusername/rag-system.git
+git clone https://github.com/Parisha-Aggarwal/HybridRAG
 cd rag-system
 
 python -m venv venv
