@@ -10,4 +10,3 @@ python-dotenv
 rich
 streamlit
 PyMuPDF>=1.24.11,<2
-PyYAML>=6,<7
