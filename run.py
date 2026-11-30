@@ -43,7 +43,7 @@ def cmd_ingest(file_path=None, strategy=None):
         chunks = pipeline.ingest_file(file_path)
         print(f"Done. {len(chunks)} chunks indexed.")
     else:
-        print("Ingesting all .txt files from data/raw/ ...")
+        print("Ingesting all supported files from data/raw/ (including subfolders) ...")
         results = pipeline.ingest_folder("data/raw")
         for filename, num_chunks in results.items():
             print(f"  {filename}: {num_chunks} chunks")
