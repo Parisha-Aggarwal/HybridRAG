@@ -88,6 +88,8 @@ class OverlapChunker(BaseChunker):
                   },
               ))
   
+              if i + self.chunk_size >= len(words):
+                  break  # this chunk already reached the end of the text
               i += step
               idx += 1
   
@@ -190,6 +192,43 @@ class SemanticChunker(BaseChunker):
  
         return chunks
     
+def chunk_table(text: str, doc_id: str, max_words: int = 300) -> List[Chunk]:
+    """
+    Split a table into chunks of whole rows (one row per line).
+    A row is never cut in the middle, so every value stays with its column name.
+    """
+    chunks = []
+    current = []
+    current_words = 0
+
+    def add_chunk():
+        chunks.append(Chunk(
+            text="\n".join(current),
+            doc_id=doc_id,
+            chunk_id=f"{doc_id}_table_{len(chunks)}",
+            chunk_index=len(chunks),
+            metadata={"strategy": "table", "num_rows": len(current)},
+        ))
+
+    rows = []
+    for row in text.splitlines():
+        words = row.split()
+        # A single row longer than max_words is cut into pieces (rare)
+        for i in range(0, max(len(words), 1), max_words):
+            rows.append(" ".join(words[i:i + max_words]))
+
+    for row in rows:
+        words = len(row.split())
+        if current and current_words + words > max_words:
+            add_chunk()
+            current, current_words = [], 0
+        current.append(row)
+        current_words += words
+    if current:
+        add_chunk()
+    return chunks
+
+
 def get_chunker(strategy: str, chunk_size: int = 300, overlap: int = 50) -> BaseChunker:
     """
     Convenience factory so you can do:
