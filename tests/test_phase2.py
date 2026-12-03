@@ -44,7 +44,7 @@ def test_reranker_scores():
 
     reranker = CrossEncoderReranker()
 
-    # Create mock HybridResults (no actual FAISS/BM25 needed)
+    # Create mock HybridResults (no actual Chroma/BM25 needed)
     def make_result(text, chunk_id, rrf_score):
         chunk = Chunk(
             text=text,

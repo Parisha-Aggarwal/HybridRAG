@@ -120,22 +120,22 @@ def test_embedder():
 
 
 # ─────────────────────────────────────────────────────────────
-# Test 3: FAISS dense retrieval
+# Test 3: Chroma dense retrieval
 # ─────────────────────────────────────────────────────────────
 
-def test_faiss():
-    section("Test 3: FAISS Dense Retrieval")
+def test_chroma():
+    section("Test 3: Chroma Dense Retrieval")
     import shutil
     from src.ingestion.chunker import OverlapChunker
     from src.ingestion.embedder import EmbeddingModel
-    from src.retrieval.dense import FAISSRetriever
+    from src.retrieval.dense import ChromaRetriever
 
     # Use isolated test directory
     test_dir = "data/test_indexes"
     shutil.rmtree(test_dir, ignore_errors=True)
 
     embedder = EmbeddingModel()
-    retriever = FAISSRetriever(index_dir=test_dir)
+    retriever = ChromaRetriever(index_dir=test_dir)
 
     # Create and embed some chunks
     chunker = OverlapChunker(chunk_size=50, overlap=10)
@@ -146,15 +146,15 @@ def test_faiss():
         "Convolutional neural networks are designed for image processing tasks. "
         "Recurrent neural networks handle sequential data like text and time series. "
     )
-    chunks = chunker.chunk(sample, "test_faiss_doc")
+    chunks = chunker.chunk(sample, "test_chroma_doc")
     embeddings = embedder.embed_many([c.text for c in chunks])
     retriever.add(chunks, embeddings)
-    ok(f"Indexed {len(chunks)} chunks into FAISS")
+    ok(f"Indexed {len(chunks)} chunks into Chroma")
 
     # Retrieve
     query_vec = embedder.embed_one("how does gradient descent work?")
     results = retriever.retrieve(query_vec, top_k=3)
-    assert len(results) > 0, "FAISS returned no results"
+    assert len(results) > 0, "Chroma returned no results"
     assert results[0].score >= results[-1].score, "Results should be sorted by score"
     ok(f"Retrieved {len(results)} results. Top score: {results[0].score:.4f}")
     ok(f"Top chunk preview: '{results[0].chunk.text[:80]}...'")
@@ -205,7 +205,7 @@ def test_hybrid():
     import shutil
     from src.ingestion.chunker import OverlapChunker
     from src.ingestion.embedder import EmbeddingModel
-    from src.retrieval.dense import FAISSRetriever
+    from src.retrieval.dense import ChromaRetriever
     from src.retrieval.sparse import BM25Retriever
     from src.retrieval.hybrid import HybridRetriever
 
@@ -213,7 +213,7 @@ def test_hybrid():
     shutil.rmtree(test_dir, ignore_errors=True)
 
     embedder = EmbeddingModel()
-    dense = FAISSRetriever(index_dir=test_dir)
+    dense = ChromaRetriever(index_dir=test_dir)
     sparse = BM25Retriever(index_dir=test_dir)
     hybrid = HybridRetriever(dense, sparse)
 
@@ -255,22 +255,34 @@ def test_hybrid():
 def test_ingestion_pipeline():
     section("Test 6: Full Ingestion Pipeline")
     import shutil
+    from pathlib import Path
     from src.ingestion.pipeline import IngestionPipeline
+    from src.retrieval.dense import ChromaRetriever
+    from src.retrieval.sparse import BM25Retriever
 
+    # Own folder, not used by earlier tests (Chroma keeps a deleted folder open)
     test_dir = "data/test_indexes_pipeline"
     shutil.rmtree(test_dir, ignore_errors=True)
-    os.environ["INDEX_DIR"] = test_dir
+    sample = Path(test_dir) / "rice_sample.txt"
+    sample.parent.mkdir(parents=True)
+    sample.write_text(
+        "Rice blast is caused by the fungus Magnaporthe oryzae. "
+        "It produces spindle-shaped spots with grey centres on the leaves. "
+        "Avoid excess nitrogen and grow resistant varieties to manage it.",
+        encoding="utf-8",
+    )
 
-    pipeline = IngestionPipeline()
-    chunks = pipeline.ingest_file("data/raw/ml_intro.txt")
+    pipeline = IngestionPipeline(
+        dense_retriever=ChromaRetriever(index_dir=test_dir),
+        sparse_retriever=BM25Retriever(index_dir=test_dir),
+    )
+    chunks = pipeline.ingest_file(str(sample))
 
     assert len(chunks) > 0, "Pipeline returned no chunks"
-    ok(f"Ingested ml_intro.txt → {len(chunks)} chunks")
+    ok(f"Ingested {sample.name} → {len(chunks)} chunks")
     ok(f"Sample chunk: '{chunks[0].text[:80]}...'")
 
-    pipeline.clear_indexes()
     shutil.rmtree(test_dir, ignore_errors=True)
-    os.environ["INDEX_DIR"] = "data/indexes"
 
 
 # ─────────────────────────────────────────────────────────────
@@ -283,7 +295,7 @@ def run_all():
     tests = [
         ("Chunking", test_chunkers),
         ("Embedder", test_embedder),
-        ("FAISS", test_faiss),
+        ("Chroma", test_chroma),
         ("BM25", test_bm25),
         ("Hybrid RRF", test_hybrid),
         ("Ingestion Pipeline", test_ingestion_pipeline),
