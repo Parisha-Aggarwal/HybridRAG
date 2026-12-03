@@ -11,13 +11,13 @@ to_text(path) -> one plain string (all blocks joined), kept for simple use
 Supported formats:
     .txt   — plain text, no parsing needed
     .pdf   — requires: pip install pymupdf
-             keeps page numbers and section headings,
-             turns each table row into "Column: value; Column: value"
+             keeps page numbers and section headings, drops running
+             page headers/footers, turns each table row into "Column: value; Column: value"
     .docx  — requires: pip install python-docx
     .csv   — built into Python (csv module)
     .md    — keeps headings, reads the "---" front matter (title, source_url),
              turns tables into "Column: value" rows and photo-caption rows
-             into "Photo captions: ..."
+             into "Photo captions: ...", drops the fact-sheet credit lines
 
 Adding a new format:
     1. Add an elif block in parse() below
@@ -33,6 +33,10 @@ from src.ingestion.models import Block
 
 from pathlib import Path
 
+# Credit/feedback lines at the end of the IRRI fact sheets — not crop information
+MD_FOOTER = re.compile(r"^\**(content experts?:|contributors:|developed with input from|did this page help you)",
+                       re.I)
+
 
 class DocumentParser:
     """
@@ -47,10 +51,11 @@ class DocumentParser:
     # Maps file extension → which method handles it
     SUPPORTED = {".txt", ".pdf", ".docx", ".csv", ".md"}
 
-    def parse(self, file_path: str) -> List[Block]:
+    def parse(self, file_path: str, skip_pages=()) -> List[Block]:
         """
         Main method — detects file type and calls the right parser.
         Always returns a list of Blocks no matter what the input was.
+        skip_pages: PDF page numbers (1-based) to leave out completely.
         """
         path = Path(file_path)
 
@@ -67,7 +72,7 @@ class DocumentParser:
             )
 
         if ext == ".pdf":
-            return self._parse_pdf(path)
+            return self._parse_pdf(path, skip_pages)
         elif ext == ".md":
             return self._parse_md(path)
         elif ext == ".txt":
@@ -87,14 +92,17 @@ class DocumentParser:
         """Plain text — just read it directly."""
         return path.read_text(encoding="utf-8")
 
-    def _parse_pdf(self, path: Path) -> List[Block]:
+    def _parse_pdf(self, path: Path, skip_pages=()) -> List[Block]:
         """
         Extract text and tables from a PDF using PyMuPDF.
         Install: pip install pymupdf
 
         - Tables are found with PyMuPDF and turned into one line per row.
         - Bold or larger lines are treated as headings ("section").
-        - Text under a "References" heading is skipped.
+        - Text under a "References" heading is skipped (until the next heading).
+        - Lines repeated in the top/bottom margin of 3+ pages (running
+          headers/footers) are skipped.
+        - Pages in skip_pages are ignored (text, tables and headings).
         - Pages with almost no text (scanned / photo-only pages) are reported,
           because reading them needs OCR — out of scope here.
         """
@@ -114,9 +122,10 @@ class DocumentParser:
         pages = []               # pages the current section text came from
         image_only_pages = []
         last_was_heading = False
+        repeated = _repeated_margin_lines(doc)
 
         def section():
-            return " > ".join(h for _, h in headings[-3:])
+            return " > ".join(h for _, h in headings)
 
         def flush():
             text = "\n".join(paragraphs).strip()
@@ -130,6 +139,8 @@ class DocumentParser:
             pages.clear()
 
         for page_no, page in enumerate(doc, start=1):
+            if page_no in skip_pages:
+                continue
             if len(page.get_text().strip()) < 50:
                 image_only_pages.append(page_no)
 
@@ -165,6 +176,8 @@ class DocumentParser:
                     text = "".join(s["text"] for s in line["spans"]).strip()
                     if not text or text.isdigit():
                         continue    # skip blank lines and page numbers
+                    if _in_margin(line, page) and _normalize(text) in repeated:
+                        continue    # running page header/footer
                     if last_was_heading and _continues_heading(headings[-1][1], text):
                         # heading broken over two lines ("...pests and" / "nematodes")
                         headings[-1] = (headings[-1][0], _join_lines([headings[-1][1], text]))
@@ -184,6 +197,8 @@ class DocumentParser:
                         pages.append(page_no)
                     lines = []
                     flush()
+                    # "References" ends at the next heading, so it never becomes a parent
+                    headings[:] = [h for h in headings if not _is_references(h[1])]
                     while headings and headings[-1][0] >= level:
                         headings.pop()
                     headings.append((level, text))
@@ -230,7 +245,7 @@ class DocumentParser:
         lines = []
 
         def section():
-            return " > ".join(h for _, h in headings[-3:])
+            return " > ".join(h for _, h in headings)
 
         def flush():
             body = "\n".join(lines).strip()
@@ -264,7 +279,7 @@ class DocumentParser:
                 else:
                     captions = [c for row in cells for c in row if c]
                     lines.append("Photo captions: " + "; ".join(captions))
-            elif line:
+            elif line and not MD_FOOTER.match(line):
                 lines.append(line)
             i += 1
         flush()
@@ -447,6 +462,30 @@ def _heading_level(line, text, body_size):
     number = re.match(r"^(\d+(?:\.\d+)*)", text)
     depth = number.group(1).count(".") + 1 if number else 1
     return (-size, depth)
+
+
+def _in_margin(line, page) -> bool:
+    """Line sits in the top or bottom 10% of the page."""
+    height = page.rect.height
+    return line["bbox"][3] < 0.1 * height or line["bbox"][1] > 0.9 * height
+
+
+def _normalize(text: str) -> str:
+    return re.sub(r"\d+", "#", text)    # "Page 3" and "Page 4" count as the same line
+
+
+def _repeated_margin_lines(doc) -> set:
+    """Lines printed in the page margin on 3 or more pages = running headers/footers."""
+    counts = Counter()
+    for page in doc:
+        seen = set()
+        for b in page.get_text("dict")["blocks"]:
+            for line in b.get("lines", []):
+                text = "".join(s["text"] for s in line["spans"]).strip()
+                if text and _in_margin(line, page):
+                    seen.add(_normalize(text))
+        counts.update(seen)
+    return {text for text, n in counts.items() if n >= 3}
 
 
 def _is_numbered(text: str) -> bool:
