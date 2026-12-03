@@ -3,10 +3,10 @@ Runs the RAG system across multiple configurations and produces
 a side-by-side comparison table.
 
 Configurations compared:
-  1. dense_only        — FAISS vector search, no BM25, no reranker
-  2. sparse_only       — BM25 keyword search only, no FAISS, no reranker
-  3. hybrid            — FAISS + BM25 + RRF fusion, no reranker
-  4. hybrid+rerank     — FAISS + BM25 + RRF + cross-encoder reranker  ← best
+  1. dense_only        — Chroma vector search, no BM25, no reranker
+  2. sparse_only       — BM25 keyword search only, no Chroma, no reranker
+  3. hybrid            — Chroma + BM25 + RRF fusion, no reranker
+  4. hybrid+rerank     — Chroma + BM25 + RRF + cross-encoder reranker  ← best
 
 This comparison table is the main output for your resume:
   "Hybrid+rerank improved Recall@5 by X% over dense-only baseline"
@@ -23,7 +23,7 @@ from rich.table import Table
 from rich import box
 
 from src.ingestion.embedder import EmbeddingModel
-from src.retrieval.dense import FAISSRetriever
+from src.retrieval.dense import ChromaRetriever
 from src.retrieval.sparse import BM25Retriever
 from src.retrieval.hybrid import HybridRetriever
 from src.reranking.cross_encoder import CrossEncoderReranker
@@ -49,7 +49,7 @@ class EvalRunner:
     def __init__(self):
         console.print("[Eval] Loading shared components...")
         self.embedder  = EmbeddingModel()
-        self.dense     = FAISSRetriever()
+        self.dense     = ChromaRetriever()
         self.sparse    = BM25Retriever()
         self.hybrid    = HybridRetriever(self.dense, self.sparse)
         self.reranker  = CrossEncoderReranker()
