@@ -1,32 +1,32 @@
 """
 src/retrieval/dense.py
 ----------------------
-Dense retrieval using FAISS (Facebook AI Similarity Search).
+Dense (meaning-based) retrieval using Chroma, a vector database.
 
 How it works:
   At ingestion time:
     - Each chunk is embedded into a vector (list of 384 floats for MiniLM)
-    - All vectors are stored in a FAISS index
-    - The index is saved to disk
+    - Chroma stores the vector together with the chunk text and its metadata
+      (category, region, section, pages, ...)
+    - Everything is saved to disk automatically (data/indexes/chroma/)
 
   At query time:
     - The query is embedded into a vector
-    - FAISS finds the N most similar vectors in milliseconds
-    - We look up which chunks those vectors belonged to
+    - Chroma finds the N most similar vectors (cosine similarity)
+    - The chunk text and metadata come back with each match
 
-Why FAISS?
-  It's the industry standard for vector search.
-  On a basic laptop with 10,000 chunks it returns results in < 5ms.
-  It's what powers retrieval at Spotify, Meta, and many others at scale.
+Why Chroma instead of FAISS?
+  FAISS only stores vectors, so the chunks had to be kept in a separate pickle.
+  Chroma keeps vectors, text and metadata together, and can filter on the
+  metadata during search (e.g. only "disease" chunks) — needed for
+  metadata filtering.
 """
 
-import os
-import pickle
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List
 
-import faiss
+import chromadb
 import numpy as np
 
 from src.ingestion.models import Chunk
@@ -36,110 +36,140 @@ from config import settings
 @dataclass
 class DenseResult:
     chunk: Chunk
-    score: float   # cosine similarity, 0.0–1.0 (higher = more similar)
+    score: float   # cosine similarity (higher = more similar)
     rank: int
 
 
-class FAISSRetriever:
+class ChromaRetriever:
     """
-    Stores chunk embeddings in FAISS and retrieves by cosine similarity.
+    Stores chunk embeddings in Chroma and retrieves by cosine similarity.
 
-    The index and chunk list are saved to disk so you only embed once,
-    and can restart the server without re-ingesting.
+    The collection is saved to disk, so you only embed once and can
+    restart the server without re-ingesting.
     """
+
+    COLLECTION = "chunks"
 
     def __init__(self, index_dir: str = None):
         self.index_dir = Path(index_dir or settings.INDEX_DIR)
         self.index_dir.mkdir(parents=True, exist_ok=True)
 
-        self.index_path = self.index_dir / "faiss.index"
-        self.chunks_path = self.index_dir / "faiss_chunks.pkl"
+        self.client = chromadb.PersistentClient(
+            path=str(self.index_dir / "chroma"),
+            settings=chromadb.Settings(anonymized_telemetry=False),
+        )
+        self.collection = self._get_collection()
+        if self.collection.count():
+            print(f"[Chroma] Loaded {self.collection.count()} vectors")
 
-        self.index: faiss.Index | None = None
-        self.chunks: List[Chunk] = []   # parallel list — chunks[i] matches index vector i
-
-        # Try loading existing index from disk on startup
-        if self.index_path.exists() and self.chunks_path.exists():
-            self._load()
+    def _get_collection(self):
+        # We pass our own embeddings, so Chroma's built-in embedding model is not used.
+        # "cosine" makes distance = 1 - cosine similarity.
+        return self.client.get_or_create_collection(
+            self.COLLECTION,
+            embedding_function=None,
+            metadata={"hnsw:space": "cosine"},
+        )
 
     # ── Ingestion ──────────────────────────────────────────────
 
     def add(self, chunks: List[Chunk], embeddings: np.ndarray):
         """
-        Add chunks and their embeddings to the FAISS index.
+        Add chunks and their embeddings to Chroma.
+        Old chunks of the same documents are removed first, so re-ingesting
+        a file replaces it instead of duplicating it.
 
         Args:
             chunks: List of Chunk objects
-            embeddings: 2D float32 array of shape (len(chunks), embedding_dim)
+            embeddings: 2D float array of shape (len(chunks), embedding_dim)
         """
-        embeddings = embeddings.astype("float32")
+        doc_ids = list({c.doc_id for c in chunks})
+        if self.collection.count():
+            self.collection.delete(where={"doc_id": {"$in": doc_ids}})
+        batch = self.client.get_max_batch_size()
+        for i in range(0, len(chunks), batch):
+            part = chunks[i:i + batch]
+            self.collection.upsert(
+                ids=[c.chunk_id for c in part],
+                embeddings=embeddings[i:i + batch].astype("float32").tolist(),
+                documents=[c.text for c in part],
+                metadatas=[_to_chroma_metadata(c) for c in part],
+            )
+        print(f"[Chroma] Index now has {self.collection.count()} vectors")
 
-        if self.index is None:
-            dim = embeddings.shape[1]
-            # IndexFlatIP = exact inner product search
-            # Since embeddings are normalized, inner product == cosine similarity
-            # "Flat" means brute-force (exact) search — fast enough up to ~50K chunks
-            self.index = faiss.IndexFlatIP(dim)
-
-        self.index.add(embeddings)
-        self.chunks.extend(chunks)
-        self._save()
-        print(f"[FAISS] Index now has {self.index.ntotal} vectors")
+    def remove(self, doc_id: str):
+        """Remove all chunks of one document (e.g. a file now skipped in sources.csv)."""
+        if self.collection.count():
+            self.collection.delete(where={"doc_id": doc_id})
 
     def clear(self):
         """Wipe the index (useful when re-ingesting a new document set)."""
-        self.index = None
-        self.chunks = []
-        if self.index_path.exists():
-            self.index_path.unlink()
-        if self.chunks_path.exists():
-            self.chunks_path.unlink()
-        print("[FAISS] Index cleared")
+        self.client.delete_collection(self.COLLECTION)
+        self.collection = self._get_collection()
+        print("[Chroma] Index cleared")
 
     # ── Retrieval ──────────────────────────────────────────────
 
-    def retrieve(self, query_embedding: np.ndarray, top_k: int = 10) -> List[DenseResult]:
+    def retrieve(self, query_embedding: np.ndarray, top_k: int = 10, topics: List[str] = None) -> List[DenseResult]:
         """
         Find the top_k most similar chunks to the query embedding.
 
         Args:
             query_embedding: 1D array of shape (dim,) — already normalized
             top_k: Number of results to return
+            topics: If given, only search chunks tagged with at least one of these topics
 
         Returns:
             List of DenseResult, sorted by score descending
         """
-        if self.index is None or self.index.ntotal == 0:
+        count = self.collection.count()
+        if count == 0:
             return []
 
-        # FAISS expects 2D input: shape (1, dim)
-        query_vec = query_embedding.astype("float32").reshape(1, -1)
+        where = None
+        if topics:
+            conditions = [{"topics": {"$contains": t}} for t in topics]
+            where = conditions[0] if len(conditions) == 1 else {"$or": conditions}
 
-        # Search returns (scores, indices) arrays of shape (1, top_k)
-        scores, indices = self.index.search(query_vec, min(top_k, self.index.ntotal))
+        found = self.collection.query(
+            query_embeddings=[query_embedding.astype("float32").tolist()],
+            n_results=min(top_k, count),
+            where=where,
+            include=["documents", "metadatas", "distances"],
+        )
 
         results = []
-        for rank, (score, idx) in enumerate(zip(scores[0], indices[0])):
-            if idx == -1:   # FAISS returns -1 for empty slots
-                continue
+        for rank, (chunk_id, text, meta, distance) in enumerate(zip(
+            found["ids"][0], found["documents"][0], found["metadatas"][0], found["distances"][0]
+        )):
             results.append(DenseResult(
-                chunk=self.chunks[idx],
-                score=float(score),
+                chunk=_from_chroma(chunk_id, text, meta),
+                score=1.0 - float(distance),
                 rank=rank + 1,
             ))
-
         return results
 
-    # ── Persistence ────────────────────────────────────────────
 
-    def _save(self):
-        faiss.write_index(self.index, str(self.index_path))
-        with open(self.chunks_path, "wb") as f:
-            pickle.dump(self.chunks, f)
+def _to_chroma_metadata(chunk: Chunk) -> dict:
+    """
+    Chroma metadata values must be str, int, float or bool (no None),
+    or a non-empty list of strings (used for "topics").
+    doc_id and chunk_index are stored too, so the Chunk can be rebuilt.
+    """
+    meta = {k: v for k, v in chunk.metadata.items()
+            if isinstance(v, (str, int, float, bool))
+            or (isinstance(v, list) and v and all(isinstance(x, str) for x in v))}
+    meta["doc_id"] = chunk.doc_id
+    meta["chunk_index"] = chunk.chunk_index
+    return meta
 
-    def _load(self):
-        print(f"[FAISS] Loading existing index from {self.index_dir}")
-        self.index = faiss.read_index(str(self.index_path))
-        with open(self.chunks_path, "rb") as f:
-            self.chunks = pickle.load(f)
-        print(f"[FAISS] Loaded {self.index.ntotal} vectors")
+
+def _from_chroma(chunk_id: str, text: str, meta: dict) -> Chunk:
+    meta = dict(meta)
+    return Chunk(
+        text=text,
+        doc_id=meta.pop("doc_id"),
+        chunk_id=chunk_id,
+        chunk_index=meta.pop("chunk_index"),
+        metadata=meta,
+    )
