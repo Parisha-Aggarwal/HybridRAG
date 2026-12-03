@@ -1,6 +1,6 @@
-# Production-Grade RAG System
+# Rice Disease & Pest Assistant (Hybrid RAG)
 
-A complete Retrieval-Augmented Generation system with hybrid retrieval, cross-encoder reranking, and an evaluation pipeline. Built as a resume-quality ML engineering project.
+A question-answering assistant for rice farmers about crop diseases and pests. Answers come only from trusted documents (ICAR-NRRI, IRRI, state agriculture universities, etc.), using hybrid retrieval (Chroma + BM25), cross-encoder reranking and Gemini. Starting with rice; more crops can be added later.
 
 ---
 
@@ -14,7 +14,7 @@ EmbeddingModel (all-MiniLM-L6-v2)
     │
     ├──────────────────────┐
     ▼                      ▼
-FAISSRetriever          BM25Retriever
+ChromaRetriever         BM25Retriever
 (dense vector search)   (keyword search)
     │                      │
     └──────────┬───────────┘
@@ -28,7 +28,7 @@ FAISSRetriever          BM25Retriever
                │
                ▼
          GeminiLLM
-    (gemini-1.5-flash)
+    (gemini-2.5-flash)
                │
                ▼
     Answer + Source Chunks + Scores
@@ -40,7 +40,7 @@ FAISSRetriever          BM25Retriever
 
 | Component | Library | Why |
 |---|---|---|
-| Dense retrieval | FAISS | Industry standard, millisecond search |
+| Dense retrieval | Chroma | Vector database; stores text + metadata, supports metadata filters |
 | Sparse retrieval | BM25 (rank_bm25) | Keyword match, catches exact terms |
 | Embedding model | sentence-transformers | CPU-friendly, 80MB, strong quality |
 | Reranker | cross-encoder/ms-marco-MiniLM | Joint query-doc scoring, more accurate |
@@ -75,12 +75,13 @@ rag_system/
 │   │   ├── models.py          # Chunk dataclass
 │   │   ├── chunker.py         # Fixed / Overlap / Semantic chunking
 │   │   ├── embedder.py        # EmbeddingModel wrapper
-│   │   └── pipeline.py        # Ingestion orchestrator
-        └── parser.py          # To parse different file types -pdf, docx etc
+│   │   ├── parser.py          # PDF / Markdown / txt / docx / csv → text + table blocks
+│   │   └── pipeline.py        # Ingestion orchestrator (+ sources.csv metadata)
 │   ├── retrieval/
-│   │   ├── dense.py           # FAISSRetriever
+│   │   ├── dense.py           # ChromaRetriever
 │   │   ├── sparse.py          # BM25Retriever
-│   │   └── hybrid.py          # HybridRetriever (RRF fusion)
+│   │   ├── hybrid.py          # HybridRetriever (RRF fusion)
+│   │   └── topics.py          # Rice disease/pest names used for metadata filtering
 │   ├── reranking/
 │   │   └── cross_encoder.py   # CrossEncoderReranker
 │   ├── generation/
@@ -96,13 +97,15 @@ rag_system/
 ├── ui/
 │   └── app.py                 # Streamlit frontend
 ├── data/
-│   ├── raw/                   # Source .txt documents
-│   ├── indexes/               # FAISS + BM25 index files (auto-created)
+│   ├── raw/
+│   │   ├── Rice-data/         # Source documents (disease/, pest/, regulatory/)
+│   │   └── sources.csv        # Catalog: category, publisher, region, ... per file
+│   ├── indexes/               # Chroma + BM25 index files (auto-created)
 │   └── eval/
-│       ├── qa_pairs.json      # Evaluation dataset (40 QA pairs)
+│       ├── qa_pairs.json      # Evaluation dataset (rice QA pairs — to be added)
 │       └── results.json       # Evaluation results (auto-created)
 ├── tests/
-│   ├── test_phase1.py         # Chunking, FAISS, BM25, ingestion
+│   ├── test_phase1.py         # Chunking, Chroma, BM25, ingestion
 │   └── test_phase2.py         # Reranker
 ├── config.py                  # Pydantic settings (reads .env)
 ├── run.py                     # CLI entry point
@@ -117,7 +120,7 @@ rag_system/
 
 ```bash
 git clone https://github.com/Parisha-Aggarwal/HybridRAG
-cd rag-system
+cd HybridRAG
 
 python -m venv venv
 source venv/bin/activate      # Windows: venv\Scripts\activate
@@ -130,8 +133,7 @@ pip install -r requirements.txt
 Go to https://aistudio.google.com/app/apikey and create a key.
 
 ```bash
-cp .env.example .env
-# Open .env and set: GEMINI_API_KEY=your_key_here
+echo "GEMINI_API_KEY=your_key_here" > .env
 ```
 
 ### 3. Run smoke tests
@@ -144,9 +146,15 @@ python run.py test
 ### 4. Ingest documents
 
 ```bash
-# Add your own .txt files to data/raw/ first
+# Documents live in data/raw/Rice-data/ (.pdf .md .txt .docx .csv)
+# and are described in data/raw/sources.csv
 python run.py ingest
 ```
+
+The `skip_pages` column in `sources.csv` keeps content out of the index:
+`all` skips the whole file, `1-2` skips those PDF pages. It is used to keep
+banned-pesticide lists out of answers. After changing it, re-run
+`python run.py ingest` (or `python run.py clear` first for a clean rebuild).
 
 ### 5. Chat
 
@@ -169,6 +177,7 @@ streamlit run ui/app.py
 ### 7. Run evaluation
 
 ```bash
+# Needs data/eval/qa_pairs.json (rice QA pairs — not added yet)
 python run.py evaluate
 # Produces comparison table across 4 retrieval configs
 # Results saved to data/eval/results.json
@@ -180,7 +189,7 @@ python run.py evaluate
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/ingest` | Add a document to the knowledge base |
+| POST | `/ingest` | Add a document (text + optional catalog metadata) |
 | POST | `/query` | Ask a question, get answer + sources |
 | POST | `/feedback` | Submit thumbs up/down |
 | GET | `/stats` | Feedback statistics |
@@ -200,7 +209,7 @@ Dense cosine scores (0–1) and BM25 scores (unbounded) live in incompatible spa
 Cross-encoders score (query, chunk) jointly — far more accurate than independent bi-encoder embeddings. But they need one forward pass per chunk. Running them on 100K chunks per query would take minutes. Bi-encoders narrow the field to 10 candidates cheaply; the cross-encoder then picks the best 4 accurately.
 
 **Why lazy-load the reranker model?**
-Server startup would take 10+ seconds if all models load at boot. The cross-encoder loads on the first rerank call. FAISS and BM25 indexes load from disk (no re-embedding). Only the bi-encoder loads at startup since every query needs it immediately.
+Server startup would take 10+ seconds if all models load at boot. The cross-encoder loads on the first rerank call. Chroma and BM25 indexes load from disk (no re-embedding). Only the bi-encoder loads at startup since every query needs it immediately.
 
 **Why SQLite for feedback?**
 Zero configuration, single-file database, trivially replaceable with PostgreSQL later by changing one line in `.env`. Perfect for a portfolio project — demonstrates the architecture without ops overhead.

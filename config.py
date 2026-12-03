@@ -31,7 +31,7 @@ class Settings(BaseSettings):
 
     # ---------- Storage Paths ----------
     INDEX_DIR: str = "data/indexes"
-    # FAISS index and BM25 pickle will be saved here
+    # Chroma database (chroma/) and BM25 pickle will be saved here
 
     # ---------- Chunking ----------
     CHUNK_SIZE: int = 300
@@ -46,7 +46,7 @@ class Settings(BaseSettings):
 
     # ---------- Retrieval ----------
     TOP_K: int = 10
-    # How many chunks to retrieve from FAISS + BM25 combined
+    # How many chunks to retrieve from Chroma + BM25 combined
     # These go to the reranker (Phase 3) which picks TOP_N from them
 
     TOP_N: int = 4
