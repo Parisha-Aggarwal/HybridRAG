@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from typing import Optional, List
 from contextlib import asynccontextmanager
 
+from config import settings
 from src.rag_pipeline import RAGPipeline, RAGResponse, SourceChunk
 from src.feedback.store import FeedbackStore
 
@@ -43,7 +44,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Production RAG System",
-    description="Hybrid retrieval (FAISS + BM25) with Gemini generation",
+    description="Hybrid retrieval (Chroma + BM25) with Gemini generation",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -54,12 +55,16 @@ app = FastAPI(
 class IngestRequest(BaseModel):
     text: str
     doc_id: str
+    # Optional catalog details, same fields as sources.csv
+    # (category, publisher, region, scope, year, language)
+    metadata: dict = {}
 
     class Config:
         json_schema_extra = {
             "example": {
-                "text": "Machine learning is a subset of artificial intelligence...",
-                "doc_id": "ml_intro.txt"
+                "text": "Rice blast is caused by the fungus Magnaporthe oryzae...",
+                "doc_id": "rice_blast_notes.txt",
+                "metadata": {"category": "disease", "publisher": "ICAR-NRRI", "language": "en"}
             }
         }
 
@@ -116,14 +121,14 @@ class FeedbackRequest(BaseModel):
 @app.get("/health")
 def health():
     """Quick check that the server is running."""
-    return {"status": "ok", "model": "gemini-1.5-flash"}
+    return {"status": "ok", "model": settings.GEMINI_MODEL}
 
 
 @app.post("/ingest", response_model=IngestResponse)
 def ingest(req: IngestRequest):
     """
     Add a document to the RAG indexes.
-    The document is chunked, embedded, and stored in FAISS + BM25.
+    The document is chunked, embedded, and stored in Chroma + BM25.
     """
     if not req.text.strip():
         raise HTTPException(status_code=400, detail="Text cannot be empty")
@@ -136,7 +141,7 @@ def ingest(req: IngestRequest):
         dense_retriever=pipeline.dense,
         sparse_retriever=pipeline.sparse,
     )
-    chunks = ingest_pipeline.ingest_text(req.text, req.doc_id)
+    chunks = ingest_pipeline.ingest_text(req.text, req.doc_id, req.metadata)
 
     return IngestResponse(
         doc_id=req.doc_id,
@@ -175,6 +180,7 @@ def query(req: QueryRequest):
                 "dense_rank": s.dense_rank,
                 "sparse_rank": s.sparse_rank,
                 "rerank_score": s.rerank_score,   # NEW
+                "metadata": s.metadata,           # section, pages, publisher, topics
             }
             for s in response.sources
         ],
