@@ -32,7 +32,7 @@ st.set_page_config(
 )
 
 st.title("🔍 Production RAG System")
-st.caption("Hybrid Retrieval (FAISS + BM25) · Gemini Generation · Feedback Loop")
+st.caption("Hybrid Retrieval (Chroma + BM25) · Gemini Generation · Feedback Loop")
 
 # ── Sidebar: Ingest documents ──────────────────────────────────
 with st.sidebar:
@@ -168,7 +168,7 @@ if st.session_state.last_response:
                 help="Combined rank fusion score")
             score_col2.metric("Dense Score",
                 f"{src['dense_score']:.4f}" if src['dense_score'] else "—",
-                help="Cosine similarity from FAISS")
+                help="Cosine similarity from Chroma")
             score_col3.metric("BM25 Score",
                 f"{src['sparse_score']:.4f}" if src['sparse_score'] else "—",
                 help="Keyword match score")
@@ -180,5 +180,12 @@ if st.session_state.last_response:
             if src['dense_rank']:  rank_info.append(f"Dense rank: #{src['dense_rank']}")
             if src['sparse_rank']: rank_info.append(f"BM25 rank: #{src['sparse_rank']}")
             if rank_info: st.caption(" · ".join(rank_info))
+
+            meta = src.get("metadata", {})
+            where = []
+            if meta.get("section"):    where.append(f"Section: {meta['section']}")
+            if meta.get("page_start"): where.append(f"Page: {meta['page_start']}")
+            if meta.get("publisher"):  where.append(f"Publisher: {meta['publisher']}")
+            if where: st.caption(" · ".join(where))
 
             st.markdown(f"**Text:**\n\n{src['text']}")
