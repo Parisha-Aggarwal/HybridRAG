@@ -16,7 +16,7 @@ Flow:
       ↓
   EmbeddingModel  (converts chunk texts → vectors)
       ↓
-  FAISSRetriever.add()  (stores vectors in FAISS index)
+  ChromaRetriever.add() (stores vectors + text + metadata in Chroma)
   BM25Retriever.add()   (builds BM25 keyword index)
       ↓
   saved to disk  (data/indexes/)
@@ -35,8 +35,9 @@ from typing import List
 from src.ingestion.chunker import get_chunker, chunk_table, BaseChunker
 from src.ingestion.embedder import EmbeddingModel
 from src.ingestion.models import Chunk
-from src.retrieval.dense import FAISSRetriever
+from src.retrieval.dense import ChromaRetriever
 from src.retrieval.sparse import BM25Retriever
+from src.retrieval.topics import find_topics
 from config import settings
 
 
@@ -49,7 +50,7 @@ class IngestionPipeline:
         self,
         chunker: BaseChunker = None,
         embedder: EmbeddingModel = None,
-        dense_retriever: FAISSRetriever = None,
+        dense_retriever: ChromaRetriever = None,
         sparse_retriever: BM25Retriever = None,
     ):
         # Use provided components or create defaults
@@ -61,16 +62,19 @@ class IngestionPipeline:
             overlap=settings.CHUNK_OVERLAP,
         )
         self.embedder = embedder or EmbeddingModel()
-        self.dense = dense_retriever or FAISSRetriever()
+        self.dense = dense_retriever or ChromaRetriever()
         self.sparse = sparse_retriever or BM25Retriever()
 
-    def ingest_text(self, text: str, doc_id: str) -> List[Chunk]:
+    def ingest_text(self, text: str, doc_id: str, metadata: dict = None) -> List[Chunk]:
         """
         Ingest a single document given as a string.
 
         Args:
-            text:   Full document text
-            doc_id: A unique name/ID for this document (e.g. "ml_notes.txt")
+            text:     Full document text
+            doc_id:   A unique name/ID for this document (e.g. "rice_blast_notes.txt")
+            metadata: Optional catalog details (same fields as sources.csv:
+                      category, publisher, region, scope, year, language).
+                      Other keys are ignored.
 
         Returns:
             List of Chunk objects that were indexed
@@ -80,6 +84,9 @@ class IngestionPipeline:
 
         # Step 1: Chunk the document
         chunks = self.chunker.chunk(text, doc_id)
+        catalog = {k: v for k, v in (metadata or {}).items() if k in CATALOG_FIELDS and v}
+        for chunk in chunks:
+            chunk.metadata.update(catalog)
         print(f"[Pipeline] Created {len(chunks)} chunks using '{type(self.chunker).__name__}'")
 
         # Step 2 + 3: Embed and add to both indexes
@@ -97,6 +104,9 @@ class IngestionPipeline:
         Text blocks go through the normal chunker; tables are split by whole rows.
         Every chunk starts with its section heading and keeps page/section
         info plus the file's sources.csv details in its metadata.
+        The sources.csv "skip_pages" column leaves content out of the index:
+        "all" skips the file, "1-2" or "1,3" skips those PDF pages
+        (used to keep the banned-pesticide lists out of answers).
         """
         from src.ingestion.parser import DocumentParser
         path = Path(file_path)
@@ -107,9 +117,16 @@ class IngestionPipeline:
         doc_id = path.name
         print(f"\n[Pipeline] Ingesting '{doc_id}'...")
 
-        catalog = _catalog_row(path)
+        row = _catalog_row(path)
+        skip = row.get("skip_pages", "").strip().lower()
+        if skip == "all":
+            print(f"[Pipeline] Skipped '{doc_id}' (skip_pages=all in sources.csv)")
+            self.dense.remove(doc_id)      # drop it if an older ingest indexed it
+            self.sparse.remove(doc_id)
+            return []
+        catalog = {k: row[k] for k in CATALOG_FIELDS if row.get(k)}
         chunks = []
-        for block in DocumentParser().parse(file_path):
+        for block in DocumentParser().parse(file_path, _page_numbers(skip)):
             if block.kind == "table":
                 block_chunks = chunk_table(block.text, doc_id, max_words=settings.CHUNK_SIZE)
             else:
@@ -162,7 +179,11 @@ class IngestionPipeline:
         return results
 
     def _index(self, chunks: List[Chunk]):
-        """Embed chunk texts and add them to both indexes."""
+        """Tag each chunk with its pest/disease topics, embed, and add to both indexes."""
+        for chunk in chunks:
+            topics = find_topics(chunk.text)
+            if topics:
+                chunk.metadata["topics"] = topics
         texts = [c.text for c in chunks]
         embeddings = self.embedder.embed_many(texts)
         print(f"[Pipeline] Embedded {len(texts)} chunks → shape {embeddings.shape}")
@@ -182,7 +203,7 @@ CATALOG_FIELDS = ("category", "publisher", "region", "scope", "year", "language"
 def _catalog_row(path: Path) -> dict:
     """
     Find the nearest sources.csv above the file and return its row for this
-    file (only the CATALOG_FIELDS). The "file" column is relative to the
+    file. The "file" column is relative to the
     folder holding sources.csv and may use * (e.g. "pest/*.md").
     """
     path = path.resolve()
@@ -193,7 +214,16 @@ def _catalog_row(path: Path) -> dict:
             with open(catalog, encoding="utf-8") as f:
                 for row in csv.DictReader(f):
                     if fnmatch(relative, row["file"]):
-                        return {k: row[k] for k in CATALOG_FIELDS if row.get(k)}
+                        return {k: v for k, v in row.items() if v}
             print(f"[Pipeline] Note: {relative} is not listed in {catalog}")
             return {}
     return {}
+
+
+def _page_numbers(spec: str) -> set:
+    """"1-2,5" -> {1, 2, 5}. Empty string -> empty set."""
+    pages = set()
+    for part in filter(None, (p.strip() for p in spec.split(","))):
+        start, _, end = part.partition("-")
+        pages.update(range(int(start), int(end or start) + 1))
+    return pages
