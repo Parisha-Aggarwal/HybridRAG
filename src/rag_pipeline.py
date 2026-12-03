@@ -8,7 +8,7 @@ Full flow (Phase 2 — with reranker):
       ↓
   EmbeddingModel.embed_one()          (query → 384-dim vector)
       ↓
-  HybridRetriever.retrieve()          (FAISS + BM25 + RRF → top-K HybridResults)
+  HybridRetriever.retrieve()          (Chroma + BM25 + RRF → top-K HybridResults)
       ↓
   CrossEncoderReranker.rerank()       (cross-encoder re-scores top-K → top-N)
       ↓
@@ -20,11 +20,11 @@ Full flow (Phase 2 — with reranker):
 """
  
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional
  
 from src.ingestion.embedder import EmbeddingModel
-from src.retrieval.dense import FAISSRetriever
+from src.retrieval.dense import ChromaRetriever
 from src.retrieval.sparse import BM25Retriever
 from src.retrieval.hybrid import HybridRetriever, HybridResult
 from src.reranking.cross_encoder import CrossEncoderReranker, RankedResult
@@ -48,6 +48,7 @@ class SourceChunk:
     dense_rank: Optional[int]
     sparse_rank: Optional[int]
     rerank_score: Optional[float] = None
+    metadata: dict = field(default_factory=dict)   # section, pages, publisher, topics, ...
 
 @dataclass
 class RAGResponse:
@@ -74,7 +75,7 @@ class RAGPipeline:
         print("[RAG] Initializing pipeline components...")
 
         self.embedder = EmbeddingModel()
-        self.dense = FAISSRetriever()
+        self.dense = ChromaRetriever()
         self.sparse = BM25Retriever()
         self.retriever = HybridRetriever(self.dense, self.sparse)
         self.llm = GeminiLLM()
@@ -99,7 +100,7 @@ class RAGPipeline:
  
         Args:
             question:     The user's natural language question
-            top_k:        Chunks to retrieve from FAISS+BM25 (default from config)
+            top_k:        Chunks to retrieve from Chroma+BM25 (default from config)
             top_n:        Chunks to pass to Gemini after reranking (default from config)
             use_reranker: Override the pipeline-level reranker setting per-request
  
@@ -151,6 +152,7 @@ class RAGPipeline:
                     dense_rank=r.dense_rank,
                     sparse_rank=r.sparse_rank,
                     rerank_score=r.rerank_score,
+                    metadata=r.chunk.metadata,
                 )
                 for r in ranked
             ]
@@ -170,6 +172,7 @@ class RAGPipeline:
                     dense_rank=r.dense_rank,
                     sparse_rank=r.sparse_rank,
                     rerank_score=None,
+                    metadata=r.chunk.metadata,
                 )
                 for r in top_chunks
             ]

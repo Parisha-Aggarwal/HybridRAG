@@ -19,7 +19,7 @@ How BM25 works (plain English):
     - A short chunk and long chunk with same number of matches score similarly
  
 Why BM25 + dense retrieval together?
-  Dense (FAISS) is great for: semantic matches, paraphrases, concept matching
+  Dense (Chroma) is great for: semantic matches, paraphrases, concept matching
     Query "how does a car engine work?" → finds chunks about "combustion" and "pistons"
     even if neither word appears in the query.
  
@@ -32,6 +32,7 @@ Why BM25 + dense retrieval together?
  
 import os
 import pickle
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List
@@ -40,6 +41,10 @@ from rank_bm25 import BM25Okapi
  
 from src.ingestion.models import Chunk
 from config import settings
+
+def _tokenize(text: str) -> List[str]:
+    """Lowercase words without punctuation, so "planthopper?" matches "planthopper"."""
+    return re.findall(r"\w+", text.lower())
 
 @dataclass
 class SparseResult:
@@ -69,17 +74,32 @@ class BM25Retriever:
         """
         Build or rebuild the BM25 index from a list of chunks.
  
+        Old chunks of the same documents are removed first, so re-ingesting
+        a file replaces it instead of duplicating it.
+
         Note: BM25Okapi doesn't support incremental updates — we rebuild each time.
         For large corpora this would need a smarter strategy, but for a laptop
         project this is perfectly fine.
         """
+        doc_ids = {c.doc_id for c in chunks}
+        self.chunks = [c for c in self.chunks if c.doc_id not in doc_ids]
         self.chunks.extend(chunks)
 
-        tokenized = [chunk.text.lower().split() for chunk in self.chunks]
+        tokenized = [_tokenize(chunk.text) for chunk in self.chunks]
         self.bm25 = BM25Okapi(tokenized)
 
         self._save()
         print(f"[BM25] Index built with {len(self.chunks)} chunks")
+
+    def remove(self, doc_id: str):
+        """Remove all chunks of one document (e.g. a file now skipped in sources.csv)."""
+        kept = [c for c in self.chunks if c.doc_id != doc_id]
+        if len(kept) == len(self.chunks):
+            return
+        self.chunks = kept
+        self.bm25 = BM25Okapi([_tokenize(c.text) for c in kept]) if kept else None
+        self._save()
+        print(f"[BM25] Removed '{doc_id}', index now has {len(kept)} chunks")
 
     def clear(self):
         self.bm25 = None
@@ -90,18 +110,25 @@ class BM25Retriever:
 
     # ── Retrieval ──────────────────────────────────────────────
 
-    def retrieve(self, query: str, top_k: int = 10)-> List[SparseResult]:
+    def retrieve(self, query: str, top_k: int = 10, topics: List[str] = None)-> List[SparseResult]:
         """
         Find top_k chunks by BM25 score for the given query string.
+        If topics are given, only chunks tagged with at least one of them are considered.
         """
         if self.bm25 is None or not self.chunks:
             return []
         
-        query_tokens = query.lower().split()
+        query_tokens = _tokenize(query)
 
         scores = self.bm25.get_scores(query_tokens)
 
-        top_indices = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:top_k]
+        candidates = range(len(scores))
+        if topics:
+            wanted = set(topics)
+            candidates = [i for i in candidates
+                          if wanted & set(self.chunks[i].metadata.get("topics", []))]
+
+        top_indices = sorted(candidates, key=lambda i: scores[i], reverse=True)[:top_k]
 
         results = []
         for rank, idx in enumerate(top_indices):

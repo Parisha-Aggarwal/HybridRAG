@@ -29,4 +29,20 @@ class Chunk:
     def __repr__(self):
         preview = self.text[:60].replace("\n", " ")
         return f"Chunk(id={self.chunk_id!r}, preview={preview!r}...)"
+
+
+@dataclass
+class Block:
+    """
+    One piece of a parsed document, before chunking.
+
+    Fields:
+        text     : The text. For tables, one table row per line.
+        kind     : "text" or "table"
+        metadata : Where it came from — section, page_start, page_end, etc.
+    """
+
+    text: str
+    kind: str = "text"
+    metadata: dict = field(default_factory=dict)
  

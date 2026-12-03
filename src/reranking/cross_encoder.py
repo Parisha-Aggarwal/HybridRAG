@@ -5,10 +5,10 @@ The reranker: takes the top-K hybrid results and re-scores them
 using a cross-encoder model, returning the top-N best chunks.
 
 ─────────────────────────────────────────────────────
-WHY A CROSS-ENCODER IS MORE ACCURATE THAN FAISS
+WHY A CROSS-ENCODER IS MORE ACCURATE THAN DENSE SEARCH
 ─────────────────────────────────────────────────────
 
-FAISS uses a BI-ENCODER:
+Dense search (Chroma) uses a BI-ENCODER:
   step 1: embed the query  → one vector (done once)
   step 2: embed each chunk → one vector (done at ingest time)
   step 3: cosine similarity between query vec and chunk vec
@@ -41,7 +41,7 @@ WHY WE DON'T USE THE CROSS-ENCODER FOR ALL CHUNKS:
   That would take minutes. Completely unusable.
 
   Solution: Two-stage pipeline
-    Stage 1: FAISS + BM25 quickly find top-K candidates (fast, approximate)
+    Stage 1: Chroma + BM25 quickly find top-K candidates (fast, approximate)
     Stage 2: Cross-encoder precisely re-ranks just those K candidates (slow, accurate)
 
   This is exactly how Google, Bing, and every serious search engine works:

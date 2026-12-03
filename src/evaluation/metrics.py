@@ -10,13 +10,13 @@ METRICS EXPLAINED:
    Formula: hit_rate = (number of queries where correct doc is in top-K) / total_queries
    
    Example:
-     Query: "what is backpropagation?"
-     Correct doc: "ml_intro.txt"
-     Retrieved top-5: [ml_intro.txt, ml_intro.txt, ml_intro.txt, ml_intro.txt, ml_intro.txt]
+     Query: "how to control rice blast?"
+     Correct doc: "blast.md"
+     Retrieved top-5: [blast.md, other.txt, blast.md, other.txt, other.txt]
      Hit = True ✓
      
-     Query: "what is BERT?"
-     Correct doc: "ml_intro.txt"
+     Query: "what causes sheath blight?"
+     Correct doc: "sheath-blight.md"
      Retrieved top-5: [other.txt, other.txt, other.txt, other.txt, other.txt]
      Hit = False ✗
 
