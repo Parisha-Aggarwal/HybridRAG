@@ -16,10 +16,13 @@ from typing import List
 from config import settings
  
  
-PROMPT_TEMPLATE = """You are a helpful assistant. Answer the user's question using ONLY the context provided below.
- 
+PROMPT_TEMPLATE = """You are a rice crop protection assistant helping farmers with rice diseases and pests.
+Answer the user's question using ONLY the context provided below.
+
 If the answer is not in the context, say: "I don't have enough information to answer this question."
 Do NOT make up information or use knowledge outside the provided context.
+Give doses, timings and product names exactly as written in the context.
+Mention which source (publisher or document) the advice comes from.
  
 --- CONTEXT ---
 {context}
@@ -44,8 +47,7 @@ class GeminiLLM:
     def generate(self, question: str, retrieved_chunks) -> str:
         context_parts = []
         for i, result in enumerate(retrieved_chunks, start=1):
-            context_parts.append(
-                f"[Chunk {i} | Source: {result.chunk.doc_id}]\n{result.chunk.text}")
+            context_parts.append(f"[Chunk {i} | {_source_label(result.chunk)}]\n{result.chunk.text}")
         context = "\n\n".join(context_parts)
         prompt = PROMPT_TEMPLATE.format(context=context, question=question)
 
@@ -57,3 +59,15 @@ class GeminiLLM:
             return response.text.strip()
         except Exception as e:
             return f"[Error generating answer: {e}]"
+
+
+def _source_label(chunk) -> str:
+    """e.g. "Source: IPM-Package.pdf, pages 12-13 | Publisher: NCIPM" """
+    meta = chunk.metadata
+    label = f"Source: {chunk.doc_id}"
+    start, end = meta.get("page_start"), meta.get("page_end")
+    if start:
+        label += f", page {start}" if start == end or not end else f", pages {start}-{end}"
+    if meta.get("publisher"):
+        label += f" | Publisher: {meta['publisher']}"
+    return label
