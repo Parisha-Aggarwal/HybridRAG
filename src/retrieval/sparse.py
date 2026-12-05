@@ -13,9 +13,9 @@ How BM25 works (plain English):
     - BUT with diminishing returns — 10 occurrences isn't 10× better than 1
     - Shorter chunks are not penalized for lower raw frequency (length normalization)
  
-  Example query: "neural network training"
-    - A chunk mentioning "training" 5 times scores higher than one mentioning it once
-    - But "neural" in a chunk about AI scores very high because it's a rare word overall
+  Example query: "stem borer management"
+    - A chunk mentioning "management" 5 times scores higher than one mentioning it once
+    - But "borer" scores very high because it's a rare word overall
     - A short chunk and long chunk with same number of matches score similarly
  
 Why BM25 + dense retrieval together?
