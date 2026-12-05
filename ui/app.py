@@ -39,7 +39,7 @@ with st.sidebar:
     st.header("📄 Ingest Documents")
     st.caption("Add text documents to the knowledge base")
 
-    doc_id = st.text_input("Document name", placeholder="e.g. ml_notes.txt")
+    doc_id = st.text_input("Document name", placeholder="e.g. rice_blast_notes.txt")
     doc_text = st.text_area("Paste document text here", height=200)
 
     if st.button("Ingest Document", type="primary"):
@@ -89,9 +89,12 @@ top_n = col2.slider("Send top_n to Gemini", 2, 8, 4)
 use_reranker = col3.toggle("Use reranker", value=True,
     help="Cross-encoder re-scores chunks after retrieval. Slower but more accurate.")
 
+language_label = st.radio("Answer language", ["English", "हिंदी (Hindi)"], horizontal=True)
+language = "hi" if language_label.startswith("हिंदी") else "en"
+
 question = st.text_input(
     "Your question",
-    placeholder="e.g. What is backpropagation and how does it work?"
+    placeholder="e.g. How can I control stem borer in rice?"
 )
 
 # Session state to remember the last response for feedback
@@ -106,6 +109,7 @@ if st.button("Ask", type="primary") and question.strip():
                 "top_k": top_k,
                 "top_n": top_n,
                 "use_reranker": use_reranker,
+                "language": language,
             })
             if r.status_code == 200:
                 st.session_state.last_response = r.json()
@@ -123,6 +127,8 @@ if st.session_state.last_response:
     st.markdown(resp["answer"])
     reranker_badge = "🔁 Reranker ON" if resp.get("reranker_used") else "⚡ Reranker OFF"
     st.caption(f"⏱ Latency: {resp['latency_ms']}ms  ·  {reranker_badge}")
+    if resp.get("language") == "hi":
+        st.caption(f"Searched in English as: {resp['search_query']}")
 
     # Feedback buttons
     st.subheader("Was this helpful?")
