@@ -29,8 +29,23 @@ Mention which source (publisher or document) the advice comes from.
 --- END CONTEXT ---
  
 Question: {question}
- 
+{language_instruction}
 Answer:"""
+
+LANGUAGE_INSTRUCTIONS = {
+    "en": "",
+    "hi": (
+        "Write the whole answer in simple Hindi (Devanagari script), including the "
+        "\"not enough information\" message. Keep pesticide names, product names, "
+        "doses, units and numbers exactly as written in the context.\n"
+    ),
+}
+
+TRANSLATE_PROMPT = """Translate this question from a rice farmer into English.
+Keep crop, pest, disease and pesticide names accurate.
+Return only the English question, nothing else.
+
+Question: {question}"""
 
 class GeminiLLM:
     def __init__(self):
@@ -44,12 +59,28 @@ class GeminiLLM:
         self.client = genai.Client(api_key=settings.GEMINI_API_KEY)
         self.model_name = settings.GEMINI_MODEL
 
-    def generate(self, question: str, retrieved_chunks) -> str:
+    def translate_to_english(self, question: str) -> str:
+        """Used for Hindi questions, because the documents are in English."""
+        try:
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=TRANSLATE_PROMPT.format(question=question),
+            )
+            return response.text.strip()
+        except Exception as e:
+            print(f"[LLM] Translation failed, searching with the original question: {e}")
+            return question
+
+    def generate(self, question: str, retrieved_chunks, language: str = "en") -> str:
         context_parts = []
         for i, result in enumerate(retrieved_chunks, start=1):
             context_parts.append(f"[Chunk {i} | {_source_label(result.chunk)}]\n{result.chunk.text}")
         context = "\n\n".join(context_parts)
-        prompt = PROMPT_TEMPLATE.format(context=context, question=question)
+        prompt = PROMPT_TEMPLATE.format(
+            context=context,
+            question=question,
+            language_instruction=LANGUAGE_INSTRUCTIONS[language],
+        )
 
         try:
             response = self.client.models.generate_content(
