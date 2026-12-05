@@ -114,22 +114,22 @@ def test_reranker_changes_order():
         return HybridResult(chunk=chunk, rrf_score=rrf_score, dense_score=None,
                            sparse_score=None, dense_rank=None, sparse_rank=None, rank=1)
 
-    query = "how does gradient descent optimize a neural network?"
+    query = "how can I control stem borer in rice?"
 
     # chunk_a has higher RRF (ranked first by retrieval)
     # but its text is less specifically relevant than chunk_b
     candidates = [
         make_result(
-            "Machine learning models are trained using various optimization methods.",
+            "Rice crops are attacked by many insect pests during the season.",
             "chunk_a_high_rrf", 0.035,   # RRF rank 1 — broad, not specific
         ),
         make_result(
-            "Gradient descent iteratively adjusts weights by computing the gradient "
-            "of the loss function and stepping in the direction that reduces the loss.",
+            "Stem borer is controlled by handpicking egg masses, raising irrigation water "
+            "to submerge eggs and spraying when dead hearts cross 5 percent.",
             "chunk_b_low_rrf", 0.022,    # RRF rank 2 — directly answers the question
         ),
         make_result(
-            "Convolutional neural networks are used primarily for image classification tasks.",
+            "False smut is a grain disease visible after panicle exertion.",
             "chunk_c", 0.018,
         ),
     ]
@@ -172,13 +172,13 @@ def test_diagnostics():
                            sparse_score=3.2, dense_rank=1, sparse_rank=2, rank=1)
 
     candidates = [
-        make_result("BERT uses a bidirectional transformer encoder architecture.", "bert_chunk", 0.032),
-        make_result("GPT is trained on next token prediction using a decoder.", "gpt_chunk", 0.029),
-        make_result("Fine-tuning adapts pre-trained models to specific tasks.", "finetune_chunk", 0.025),
+        make_result("Rice blast is caused by the fungus Magnaporthe oryzae.", "blast_chunk", 0.032),
+        make_result("Brown spot is common in nitrogen deficient rice fields.", "brown_spot_chunk", 0.029),
+        make_result("Stem borer larvae cause deadhearts and whiteheads.", "stem_borer_chunk", 0.025),
     ]
 
     output = reranker.rerank_with_diagnostics(
-        query="what is BERT and how is it trained?",
+        query="what causes rice blast?",
         candidates=candidates,
         top_n=2,
     )
@@ -206,18 +206,18 @@ def test_llm_accepts_ranked_results():
     from src.reranking.cross_encoder import CrossEncoderReranker, RankedResult
     from src.retrieval.hybrid import HybridResult
     from src.ingestion.models import Chunk
-    from src.generation.gemini_llm import PROMPT_TEMPLATE
+    from src.generation.gemini_llm import PROMPT_TEMPLATE, LANGUAGE_INSTRUCTIONS
 
     # Verify that RankedResult exposes .chunk.doc_id and .chunk.text
     # (these are what GeminiLLM uses to build the prompt)
-    chunk = Chunk(text="Test text about ML", doc_id="test.txt",
+    chunk = Chunk(text="Test text about rice blast", doc_id="test.txt",
                   chunk_id="c1", chunk_index=0, metadata={})
     hybrid = HybridResult(chunk=chunk, rrf_score=0.03, dense_score=0.8,
                          sparse_score=2.1, dense_rank=1, sparse_rank=1, rank=1)
     ranked = RankedResult(retrieved=hybrid, rerank_score=4.2, final_rank=1)
 
     # Verify property shortcuts work
-    assert ranked.chunk.text == "Test text about ML"
+    assert ranked.chunk.text == "Test text about rice blast"
     assert ranked.chunk.doc_id == "test.txt"
     assert ranked.rerank_score == 4.2
     assert ranked.rrf_score == 0.03
@@ -233,10 +233,11 @@ def test_llm_accepts_ranked_results():
         context_parts.append(f"[Chunk {i} | Source: {result.chunk.doc_id}]\n{result.chunk.text}")
     prompt = PROMPT_TEMPLATE.format(
         context="\n\n".join(context_parts),
-        question="what is ML?"
+        question="what is rice blast?",
+        language_instruction=LANGUAGE_INSTRUCTIONS["en"],
     )
     assert "test.txt" in prompt
-    assert "Test text about ML" in prompt
+    assert "Test text about rice blast" in prompt
     ok("Prompt template builds correctly with RankedResult ✓")
 
 
