@@ -57,12 +57,12 @@ ChromaRetriever         BM25Retriever
 
 | Config | Hit Rate | Recall@K | MRR | Faithfulness | Latency |
 |---|---|---|---|---|---|
-| dense_only | — | — | — | — | —ms |
-| sparse_only | — | — | — | — | —ms |
-| hybrid | — | — | — | — | —ms |
-| **hybrid+rerank** | **—** | **—** | **—** | **—** | **—ms** |
+| dense_only | 0.886 | 0.843 | 0.763 | 0.744 | 14ms |
+| sparse_only | 0.914 | 0.886 | 0.747 | 0.742 | 11ms |
+| hybrid | 1.000 | 1.000 | 0.868 | 0.790 | 16ms |
+| **hybrid+rerank** | **0.943** | **0.886** | **0.862** | **0.831** | **621ms** |
 
-*(Fill in your actual numbers after running `python run.py evaluate`)*
+*35 rice QA pairs, top_k=10, top_n=4. Rerank metrics are measured on its top 4 chunks, the others on top 10.*
 
 ---
 
@@ -102,7 +102,7 @@ rag_system/
 │   │   └── sources.csv        # Catalog: category, publisher, region, ... per file
 │   ├── indexes/               # Chroma + BM25 index files (auto-created)
 │   └── eval/
-│       ├── qa_pairs.json      # Evaluation dataset (rice QA pairs — to be added)
+│       ├── qa_pairs.json      # Evaluation dataset (35 rice QA pairs)
 │       └── results.json       # Evaluation results (auto-created)
 ├── tests/
 │   ├── test_phase1.py         # Chunking, Chroma, BM25, ingestion
@@ -177,7 +177,7 @@ streamlit run ui/app.py
 ### 7. Run evaluation
 
 ```bash
-# Needs data/eval/qa_pairs.json (rice QA pairs — not added yet)
+# Uses data/eval/qa_pairs.json (35 rice QA pairs, retrieval only, no Gemini calls)
 python run.py evaluate
 # Produces comparison table across 4 retrieval configs
 # Results saved to data/eval/results.json
@@ -190,7 +190,7 @@ python run.py evaluate
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/ingest` | Add a document (text + optional catalog metadata) |
-| POST | `/query` | Ask a question, get answer + sources |
+| POST | `/query` | Ask a question, get answer + sources. `language`: `"en"` (default) or `"hi"` (Hindi question is translated to English for search; answer is in Hindi) |
 | POST | `/feedback` | Submit thumbs up/down |
 | GET | `/stats` | Feedback statistics |
 | GET | `/bad-responses` | Review failed responses |
