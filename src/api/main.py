@@ -19,7 +19,7 @@ Why FastAPI?
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Optional, List, Literal
 from contextlib import asynccontextmanager
 
 from config import settings
@@ -78,11 +78,12 @@ class QueryRequest(BaseModel):
     top_k: int = 10
     top_n: int = 4
     use_reranker: bool = True   # NEW: toggle reranker per request
+    language: Literal["en", "hi"] = "en"   # answer language; Hindi is translated for search
 
     class Config:
         json_schema_extra = {
             "example": {
-                "question": "What is backpropagation?",
+                "question": "How can I control stem borer in rice?",
                 "top_k": 10,
                 "top_n": 4,
                 "use_reranker": True,
@@ -96,6 +97,8 @@ class QueryResponseModel(BaseModel):
     latency_ms: float
     reranker_used: bool          # NEW: tells caller if reranker ran
     query_log_id: int
+    language: str
+    search_query: str            # English text used for retrieval
 
 class FeedbackRequest(BaseModel):
     query_log_id: int
@@ -108,8 +111,8 @@ class FeedbackRequest(BaseModel):
         json_schema_extra = {
             "example": {
                 "query_log_id": 1,
-                "query": "What is backpropagation?",
-                "answer": "Backpropagation is...",
+                "query": "How can I control stem borer in rice?",
+                "answer": "Stem borer can be managed by...",
                 "is_positive": False,
                 "comment": "Answer was too vague"
             }
@@ -164,6 +167,7 @@ def query(req: QueryRequest):
         top_k=req.top_k,
         top_n=req.top_n,
         use_reranker=req.use_reranker,
+        language=req.language,
     )
 
     return QueryResponseModel(
@@ -187,6 +191,8 @@ def query(req: QueryRequest):
         latency_ms=response.latency_ms,
         reranker_used=response.reranker_used,     # NEW
         query_log_id=response.query_log_id,
+        language=response.language,
+        search_query=response.search_query,
     )
 
 
