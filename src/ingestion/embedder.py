@@ -20,7 +20,7 @@ class EmbeddingModel:
  
     Usage:
         embedder = EmbeddingModel()
-        vec = embedder.embed_one("What is machine learning?")
+        vec = embedder.embed_one("What causes rice blast?")
         vecs = embedder.embed_many(["sentence one", "sentence two"])
     """
 
