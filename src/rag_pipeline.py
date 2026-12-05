@@ -59,6 +59,8 @@ class RAGResponse:
     latency_ms: float
     reranker_used: bool = False
     query_log_id: int = 0
+    language: str = "en"
+    search_query: str = ""   # English text used for retrieval (translated if Hindi)
 
 class RAGPipeline:
     """
@@ -94,6 +96,7 @@ class RAGPipeline:
         top_k: int = None,
         top_n: int = None,
         use_reranker: bool = None,
+        language: str = "en",
     ) -> RAGResponse:
         """
         Run the full RAG pipeline for a user question.
@@ -103,6 +106,8 @@ class RAGPipeline:
             top_k:        Chunks to retrieve from Chroma+BM25 (default from config)
             top_n:        Chunks to pass to Gemini after reranking (default from config)
             use_reranker: Override the pipeline-level reranker setting per-request
+            language:     "en" or "hi". Hindi questions are translated to English
+                          for retrieval, and the answer is written in Hindi.
  
         Returns:
             RAGResponse with answer, all scores, and latency
@@ -111,11 +116,17 @@ class RAGPipeline:
         top_n = top_n or settings.TOP_N
         should_rerank = use_reranker if use_reranker is not None else self.use_reranker
  
+        if language not in ("en", "hi"):
+            raise ValueError(f"Unsupported language: {language}")
+
         start = time.perf_counter()
 
-        query_embedding = self.embedder.embed_one(question)
+        # The documents are in English, so search with an English question
+        search_query = self.llm.translate_to_english(question) if language == "hi" else question
+
+        query_embedding = self.embedder.embed_one(search_query)
         retrieved: List[HybridResult] = self.retriever.retrieve(
-            query=question,
+            query=search_query,
             query_embedding=query_embedding,
             top_k=top_k,
         )
@@ -127,6 +138,8 @@ class RAGPipeline:
                 sources=[],
                 latency_ms=0,
                 reranker_used=False,
+                language=language,
+                search_query=search_query,
             )
         
         # Cross-encoder reads (query + chunk) jointly → more accurate ranking
@@ -136,7 +149,7 @@ class RAGPipeline:
  
         if should_rerank and self.reranker is not None:
             ranked: List[RankedResult] = self.reranker.rerank(
-                query=question,
+                query=search_query,
                 candidates=retrieved,
                 top_n=top_n,
             )
@@ -178,7 +191,7 @@ class RAGPipeline:
             ]
             llm_chunks = top_chunks
 
-        answer = self.llm.generate(question, llm_chunks)
+        answer = self.llm.generate(question, llm_chunks, language=language)
         latency_ms = (time.perf_counter() - start) * 1000
 
         # ──Log everything to SQLite ──
@@ -197,4 +210,6 @@ class RAGPipeline:
             latency_ms=round(latency_ms, 1),
             reranker_used=reranker_used,
             query_log_id=log_id,
+            language=language,
+            search_query=search_query,
         )
