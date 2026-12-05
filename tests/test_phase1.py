@@ -47,14 +47,14 @@ def test_chunkers():
     from src.ingestion.chunker import FixedChunker, OverlapChunker, SemanticChunker
 
     sample_text = (
-        "Machine learning is a branch of artificial intelligence. "
-        "It allows computers to learn from data. "
-        "Neural networks are inspired by the human brain. "
-        "Deep learning uses many layers of neurons. "
-        "Transformers revolutionized natural language processing. "
-        "BERT and GPT are popular transformer models. "
-        "RAG combines retrieval with language generation. "
-        "Evaluation metrics measure model performance accurately. "
+        "Rice blast is caused by the fungus Magnaporthe oryzae. "
+        "Leaf blast shows spindle shaped spots with a gray center. "
+        "Brown spot is common in nitrogen deficient fields. "
+        "Sheath blight forms lesions on the leaf sheath. "
+        "Stem borer larvae cause deadhearts and whiteheads. "
+        "Brown planthopper feeding causes hopperburn. "
+        "Gall midge forms a silver shoot or onion leaf. "
+        "Spray only when pests cross the economic threshold level. "
     ) * 5  # repeat to have enough words
 
     # Fixed chunker
@@ -97,26 +97,26 @@ def test_embedder():
     ok(f"Model loaded, embedding dimension = {embedder.dimension}")
 
     # Single embedding
-    vec = embedder.embed_one("What is machine learning?")
+    vec = embedder.embed_one("What causes rice blast?")
     assert vec.shape == (embedder.dimension,), f"Expected shape ({embedder.dimension},), got {vec.shape}"
     assert abs(np.linalg.norm(vec) - 1.0) < 1e-5, "Embedding should be unit vector"
     ok(f"embed_one: shape={vec.shape}, norm={np.linalg.norm(vec):.4f} (should be ~1.0)")
 
     # Batch embedding
-    texts = ["Neural networks", "Machine learning", "Deep learning", "Transformers"]
+    texts = ["Rice blast", "Brown spot", "Stem borer", "Brown planthopper"]
     vecs = embedder.embed_many(texts)
     assert vecs.shape == (4, embedder.dimension)
     ok(f"embed_many: shape={vecs.shape}")
 
     # Sanity check: similar texts should have higher cosine similarity
-    ml_vec = embedder.embed_one("machine learning algorithms")
-    dl_vec = embedder.embed_one("deep learning neural networks")
+    blast_vec = embedder.embed_one("rice blast fungal leaf disease")
+    spot_vec = embedder.embed_one("brown spot disease on rice leaves")
     cooking_vec = embedder.embed_one("how to bake a chocolate cake")
 
-    ml_dl_sim = float(np.dot(ml_vec, dl_vec))
-    ml_cake_sim = float(np.dot(ml_vec, cooking_vec))
-    assert ml_dl_sim > ml_cake_sim, "ML-DL similarity should be higher than ML-cake"
-    ok(f"Similarity check: ML↔DL={ml_dl_sim:.3f} > ML↔cake={ml_cake_sim:.3f} ✓")
+    blast_spot_sim = float(np.dot(blast_vec, spot_vec))
+    blast_cake_sim = float(np.dot(blast_vec, cooking_vec))
+    assert blast_spot_sim > blast_cake_sim, "Blast-brown spot similarity should be higher than blast-cake"
+    ok(f"Similarity check: blast↔brown spot={blast_spot_sim:.3f} > blast↔cake={blast_cake_sim:.3f} ✓")
 
 
 # ─────────────────────────────────────────────────────────────
@@ -140,11 +140,11 @@ def test_chroma():
     # Create and embed some chunks
     chunker = OverlapChunker(chunk_size=50, overlap=10)
     sample = (
-        "Backpropagation computes gradients by applying the chain rule through the network. "
-        "Gradient descent updates weights to minimize the loss function. "
-        "The learning rate controls how big each update step is. "
-        "Convolutional neural networks are designed for image processing tasks. "
-        "Recurrent neural networks handle sequential data like text and time series. "
+        "Stem borer larvae bore into the stem and cause deadhearts in young plants. "
+        "Raise the irrigation water to submerge stem borer egg masses. "
+        "Brown planthopper sucks sap and causes hopperburn in dense crops. "
+        "False smut turns rice grains into orange and greenish black spore balls. "
+        "Golden apple snails damage young seedlings in the first weeks after transplanting. "
     )
     chunks = chunker.chunk(sample, "test_chroma_doc")
     embeddings = embedder.embed_many([c.text for c in chunks])
@@ -152,7 +152,7 @@ def test_chroma():
     ok(f"Indexed {len(chunks)} chunks into Chroma")
 
     # Retrieve
-    query_vec = embedder.embed_one("how does gradient descent work?")
+    query_vec = embedder.embed_one("how to manage stem borer?")
     results = retriever.retrieve(query_vec, top_k=3)
     assert len(results) > 0, "Chroma returned no results"
     assert results[0].score >= results[-1].score, "Results should be sorted by score"
@@ -179,16 +179,16 @@ def test_bm25():
     chunker = FixedChunker(chunk_size=50)
 
     sample = (
-        "BERT is a transformer model trained on masked language modeling. "
-        "GPT uses a decoder-only transformer for next token prediction. "
-        "Fine-tuning adapts pre-trained models to specific downstream tasks. "
-        "Attention mechanisms allow transformers to capture long-range dependencies. "
+        "Rice blast is a fungal disease that forms spindle shaped leaf spots. "
+        "Bacterial blight is caused by Xanthomonas oryzae and shows kresek in seedlings. "
+        "Tungro is a virus disease spread by the green leafhopper. "
+        "Rice hispa adults scrape the upper leaf surface leaving white streaks. "
     )
     chunks = chunker.chunk(sample, "test_bm25_doc")
     retriever.add(chunks)
     ok(f"Built BM25 index with {len(chunks)} chunks")
 
-    results = retriever.retrieve("BERT transformer model", top_k=3)
+    results = retriever.retrieve("rice blast fungal disease", top_k=3)
     assert len(results) > 0, "BM25 returned no results"
     ok(f"BM25 retrieved {len(results)} results. Top score: {results[0].score:.4f}")
     ok(f"Top chunk: '{results[0].chunk.text[:80]}...'")
