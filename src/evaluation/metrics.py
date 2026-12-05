@@ -214,7 +214,7 @@ def compute_answer_similarity(generated: str, expected: str) -> float:
 
     This is NOT semantic similarity — it's a rough proxy based on shared
     vocabulary. Two answers can be semantically identical but score poorly
-    if they use different words ("gradient descent" vs "weight update").
+    if they use different words ("hopperburn" vs "plants dry up").
 
     For a stronger metric, embed both answers and compute cosine similarity.
     We keep this simple to avoid extra model inference during evaluation.
