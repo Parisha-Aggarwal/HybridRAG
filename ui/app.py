@@ -160,10 +160,11 @@ if st.session_state.last_response:
 
     # Retrieved chunks (transparency panel)
     st.divider()
-    st.subheader("🔍 Retrieved Chunks (Transparency)")
-    st.caption("These are the document chunks the answer was based on.")
+    show_sources = st.toggle("📄 View sources", value=False)
 
-    for i, src in enumerate(resp["sources"], 1):
+    if show_sources:
+        st.caption("These are the document chunks the answer was based on.")
+    for i, src in enumerate(resp["sources"] if show_sources else [], 1):
         rerank_label = f" · Rerank={src['rerank_score']:.3f}" if src.get("rerank_score") is not None else ""
         with st.expander(
             f"Chunk {i} · {src['doc_id']} · RRF={src['rrf_score']:.5f}{rerank_label}",
