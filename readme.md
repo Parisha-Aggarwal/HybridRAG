@@ -46,7 +46,7 @@ ChromaRetriever         BM25Retriever
 | Reranker | cross-encoder/ms-marco-MiniLM | Joint query-doc scoring, more accurate |
 | LLM | Gemini 2.5 Flash (google-genai) | Free tier, fast, good at grounded QA |
 | API | FastAPI + uvicorn | Async, auto-docs at /docs |
-| UI | Streamlit | Fast to build, shows all scores |
+| UI | HTML/CSS/JS served by FastAPI (farmers) + Streamlit (developer dashboard) | Real website with no build step; Streamlit still shows all scores |
 | Storage | SQLite + SQLAlchemy | Zero setup, stores feedback + logs |
 
 ---
@@ -94,8 +94,12 @@ rag_system/
 │   │   └── store.py           # SQLite feedback + query logging
 │   └── api/
 │       └── main.py            # FastAPI routes
+├── web/                       # Farmer-facing chat website (served at /)
+│   ├── index.html
+│   ├── style.css
+│   └── app.js
 ├── ui/
-│   └── app.py                 # Streamlit frontend
+│   └── app.py                 # Streamlit developer dashboard (scores, ingest, stats)
 ├── data/
 │   ├── raw/
 │   │   ├── Rice-data/         # Source documents (disease/, pest/, regulatory/)
@@ -151,10 +155,17 @@ python run.py test
 python run.py ingest
 ```
 
+Ingest only processes new or changed files. Each ingested file's fingerprint
+(file content + its `sources.csv` row + chunking and embedding settings) is
+saved in `data/indexes/ingested.json`, and files with an unchanged fingerprint
+are skipped. Use `python run.py ingest --force` to re-ingest everything, e.g.
+after changing the parser code. A file deleted from `data/raw` stays in the
+index until you run `python run.py clear` and ingest again.
+
 The `skip_pages` column in `sources.csv` keeps content out of the index:
 `all` skips the whole file, `1-2` skips those PDF pages. It is used to keep
 banned-pesticide lists out of answers. After changing it, re-run
-`python run.py ingest` (or `python run.py clear` first for a clean rebuild).
+`python run.py ingest`; the changed row is detected automatically.
 
 ### 5. Chat
 
@@ -162,16 +173,20 @@ banned-pesticide lists out of answers. After changing it, re-run
 python run.py chat
 ```
 
-### 6. Full server + UI (two terminals)
+### 6. Website
 
 ```bash
-# Terminal 1
 python run.py server
+# → http://localhost:8000       (farmer chat website, English / हिंदी)
 # → http://localhost:8000/docs  (interactive API)
+```
 
-# Terminal 2
+Optional developer dashboard with retrieval scores, an ingest form and
+feedback stats (needs the server running, in a second terminal):
+
+```bash
 streamlit run ui/app.py
-# → http://localhost:8501  (chat UI)
+# → http://localhost:8501
 ```
 
 ### 7. Run evaluation
