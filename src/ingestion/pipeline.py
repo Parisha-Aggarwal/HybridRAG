@@ -24,9 +24,15 @@ Flow:
 If a sources.csv sits in the data folder (or any folder above a file),
 its row for that file (category, publisher, region, ...) is copied into
 every chunk's metadata.
+
+Every ingested file gets a fingerprint in data/indexes/ingested.json
+(hash of its content + its sources.csv row + chunker/embedding settings).
+A folder ingest skips files whose fingerprint has not changed.
 """
 
 import csv
+import hashlib
+import json
 import time
 from fnmatch import fnmatch
 from pathlib import Path
@@ -64,6 +70,7 @@ class IngestionPipeline:
         self.embedder = embedder or EmbeddingModel()
         self.dense = dense_retriever or ChromaRetriever()
         self.sparse = sparse_retriever or BM25Retriever()
+        self.record_path = Path(self.dense.index_dir) / "ingested.json"
 
     def ingest_text(self, text: str, doc_id: str, metadata: dict = None) -> List[Chunk]:
         """
@@ -123,6 +130,7 @@ class IngestionPipeline:
             print(f"[Pipeline] Skipped '{doc_id}' (skip_pages=all in sources.csv)")
             self.dense.remove(doc_id)      # drop it if an older ingest indexed it
             self.sparse.remove(doc_id)
+            self._mark_ingested(doc_id, self._fingerprint(path, row))
             return []
         catalog = {k: row[k] for k in CATALOG_FIELDS if row.get(k)}
         chunks = []
@@ -148,15 +156,19 @@ class IngestionPipeline:
         print(f"[Pipeline] Created {len(chunks)} chunks using '{type(self.chunker).__name__}'")
         if chunks:
             self._index(chunks)
+        # Recorded only after both indexes are updated, so a crash means a retry next time
+        self._mark_ingested(doc_id, self._fingerprint(path, row))
         print(f"[Pipeline] Done in {time.time() - start:.2f}s\n")
         return chunks
 
-    def ingest_folder(self, folder_path: str) -> dict:
+    def ingest_folder(self, folder_path: str, force: bool = False) -> dict:
         """
         Ingest all supported files in a folder and all its subfolders.
         Picks up: .txt .pdf .docx .csv .md
         (sources.csv is the file catalog, so it is not ingested itself.)
-        Returns: Dict of {filename: num_chunks}
+        Files whose fingerprint is unchanged since the last ingest are skipped,
+        unless force=True.
+        Returns: Dict of {filename: num_chunks} for the files ingested in this run
         """
         from src.ingestion.parser import DocumentParser
         folder = Path(folder_path)
@@ -168,14 +180,20 @@ class IngestionPipeline:
             print(f"[Pipeline] No supported files found in {folder_path}")
             print(f"[Pipeline] Supported formats: {DocumentParser.SUPPORTED}")
             return {}
+        record = self._load_record()
         results = {}
+        unchanged = 0
         for file in sorted(all_files):
             try:
+                if not force and record.get(file.name) == self._fingerprint(file, _catalog_row(file)):
+                    unchanged += 1
+                    continue
                 chunks = self.ingest_file(str(file))
                 results[file.name] = len(chunks)
             except Exception as e:
                 print(f"[Pipeline] Skipping {file.name}: {e}")
-        print(f"\n[Pipeline] Ingested {len(results)} files, {sum(results.values())} total chunks")
+        print(f"\n[Pipeline] Ingested {len(results)} files, {sum(results.values())} total chunks"
+              f" ({unchanged} unchanged files skipped)")
         return results
 
     def _index(self, chunks: List[Chunk]):
@@ -194,7 +212,32 @@ class IngestionPipeline:
         """Wipe all indexes — useful when starting fresh or switching chunking strategy."""
         self.dense.clear()
         self.sparse.clear()
+        if self.record_path.exists():
+            self.record_path.unlink()
         print("[Pipeline] All indexes cleared")
+
+    def _fingerprint(self, path: Path, row: dict) -> str:
+        """Hash of the file content, its sources.csv row and the chunker/embedding settings."""
+        chunker_settings = {k: v for k, v in vars(self.chunker).items()
+                            if not k.startswith("_")}
+        h = hashlib.sha256(path.read_bytes())
+        h.update(json.dumps({
+            "catalog_row": row,
+            "chunker": type(self.chunker).__name__,
+            "chunker_settings": chunker_settings,
+            "embedding_model": self.embedder.model_name,
+        }, sort_keys=True, default=str).encode("utf-8"))
+        return h.hexdigest()
+
+    def _load_record(self) -> dict:
+        if self.record_path.exists():
+            return json.loads(self.record_path.read_text(encoding="utf-8"))
+        return {}
+
+    def _mark_ingested(self, doc_id: str, fingerprint: str):
+        record = self._load_record()
+        record[doc_id] = fingerprint
+        self.record_path.write_text(json.dumps(record, indent=2, sort_keys=True), encoding="utf-8")
 
 
 CATALOG_FIELDS = ("category", "publisher", "region", "scope", "year", "language")
