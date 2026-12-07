@@ -22,7 +22,7 @@ Answer the user's question using ONLY the context provided below.
 If the answer is not in the context, say: "I don't have enough information to answer this question."
 Do NOT make up information or use knowledge outside the provided context.
 Give doses, timings and product names exactly as written in the context.
-Mention which source (publisher or document) the advice comes from.
+Do not mention sources, documents or publishers in the answer.
  
 --- CONTEXT ---
 {context}
