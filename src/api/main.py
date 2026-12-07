@@ -4,6 +4,7 @@ src/api/main.py
 FastAPI server exposing the RAG pipeline as HTTP endpoints.
 
 Endpoints:
+  GET  /             — Farmer-facing chat website (files in web/)
   POST /ingest       — Add a document to the indexes
   POST /query        — Ask a question, get an answer + sources
   POST /feedback     — Submit thumbs up/down for a response
@@ -17,7 +18,11 @@ Why FastAPI?
   - Industry standard for ML inference APIs
 """
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Optional, List, Literal
 from contextlib import asynccontextmanager
@@ -48,6 +53,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+WEB_DIR = Path(__file__).resolve().parents[2] / "web"
+app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
 
 # ── Request / Response models ──────────────────────────────────
@@ -120,6 +128,12 @@ class FeedbackRequest(BaseModel):
 
 
 # ── Routes ─────────────────────────────────────────────────────
+
+@app.get("/", include_in_schema=False)
+def home():
+    """The farmer-facing chat website."""
+    return FileResponse(WEB_DIR / "index.html")
+
 
 @app.get("/health")
 def health():
