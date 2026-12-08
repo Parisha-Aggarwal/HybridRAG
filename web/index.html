@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rice Crop Assistant</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">🌾</span>
+      <div>
+        <div class="brand-name" data-i18n="title"></div>
+        <div class="brand-tagline" data-i18n="tagline"></div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang="en">English</button>
+        <button type="button" data-lang="hi">हिंदी</button>
+      </div>
+      <button type="button" id="new-chat" class="ghost-btn" data-i18n="newChat"></button>
+    </div>
+  </header>
+
+  <main id="chat" class="chat">
+    <section id="welcome" class="welcome">
+      <div class="welcome-icon">🌱</div>
+      <h1 data-i18n="welcomeTitle"></h1>
+      <p data-i18n="welcomeText"></p>
+      <div id="examples" class="examples"></div>
+    </section>
+    <div id="messages" class="messages"></div>
+  </main>
+
+  <footer class="composer-wrap">
+    <form id="composer" class="composer">
+      <textarea id="question" rows="1" maxlength="1000" required></textarea>
+      <button type="submit" id="send" class="send-btn" aria-label="Send">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
+      </button>
+    </form>
+    <p class="disclaimer" data-i18n="disclaimer"></p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

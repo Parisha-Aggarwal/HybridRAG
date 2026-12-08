@@ -1,0 +1,15 @@
+# Python
+_pycache_/
+*.pyc
+
+# IDE
+.idea/
+
+# Secrets
+.env
+
+# Generated data (rebuilt by python run.py ingest / tests / evaluate)
+data/indexes/
+data/test_indexes*/
+data/rag.db
+data/eval/results.json
