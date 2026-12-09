@@ -17,6 +17,7 @@ Usage:
 
 import sys
 import os 
+os.environ["USE_HUB_KERNELS"] = "0" 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

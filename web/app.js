@@ -10,6 +10,8 @@ const TEXT = {
     placeholder: "Type your question, e.g. How do I control stem borer?",
     disclaimer: "Always read the pesticide label and check with your local agriculture officer before spraying.",
     sources: (n) => `View sources (${n})`,
+    translating: "",
+    translateFailed: "",
     page: "page",
     pages: "pages",
     helpful: "Was this helpful?",
@@ -18,22 +20,18 @@ const TEXT = {
     thanks: "Thank you for your feedback!",
     error: "Sorry, something went wrong. Please try again.",
     offline: "Cannot reach the server. Please check that it is running and try again.",
-    examples: [
-      "How do I control stem borer in rice?",
-      "What are the symptoms of rice blast?",
-      "My rice leaves are turning yellow-orange. What could it be?",
-      "When should I spray for brown planthopper?",
-    ],
   },
   hi: {
     title: "धान फसल सहायक",
     tagline: "धान के रोग और कीटों में मदद",
     newChat: "नई बातचीत",
     welcomeTitle: "अपनी धान की फसल के बारे में पूछें",
-    welcomeText: "खेत में जो दिख रहा है वह बताएं, या धान के किसी रोग या कीट के प्रबंधन के बारे में पूछें। उत्तर भरोसेमंद धान फसल सुरक्षा गाइड से आते हैं।",
-    placeholder: "अपना प्रश्न लिखें, जैसे: तना छेदक को कैसे नियंत्रित करें?",
+    welcomeText: "अपना प्रश्न अंग्रेज़ी में पूछें, उत्तर हिंदी में दिखाया जाएगा। उत्तर भरोसेमंद धान फसल सुरक्षा गाइड से आते हैं।",
+    placeholder: "अपना प्रश्न अंग्रेज़ी में लिखें, जैसे: How do I control stem borer?",
     disclaimer: "छिड़काव से पहले हमेशा कीटनाशक का लेबल पढ़ें और अपने स्थानीय कृषि अधिकारी से सलाह लें।",
     sources: (n) => `स्रोत देखें (${n})`,
+    translating: "हिंदी में अनुवाद हो रहा है…",
+    translateFailed: "हिंदी अनुवाद नहीं हो सका, अंग्रेज़ी उत्तर दिखाया गया है।",
     page: "पृष्ठ",
     pages: "पृष्ठ",
     helpful: "क्या यह उत्तर उपयोगी था?",
@@ -42,14 +40,16 @@ const TEXT = {
     thanks: "आपकी प्रतिक्रिया के लिए धन्यवाद!",
     error: "क्षमा करें, कुछ गड़बड़ हो गई। कृपया फिर से कोशिश करें।",
     offline: "सर्वर से संपर्क नहीं हो पा रहा है। कृपया जांचें कि सर्वर चल रहा है और फिर से कोशिश करें।",
-    examples: [
-      "धान में तना छेदक को कैसे नियंत्रित करें?",
-      "धान में ब्लास्ट रोग के लक्षण क्या हैं?",
-      "मेरे धान के पत्ते पीले-नारंगी हो रहे हैं। इसका कारण क्या हो सकता है?",
-      "भूरे फुदके के लिए छिड़काव कब करना चाहिए?",
-    ],
   },
 };
+
+// Questions are always asked in English; the हिंदी toggle translates the page and the answers.
+const EXAMPLES = [
+  "How do I control stem borer in rice?",
+  "What are the symptoms of rice blast?",
+  "My rice leaves are turning yellow-orange. What could it be?",
+  "When should I spray for brown planthopper?",
+];
 
 const els = {
   chat: document.getElementById("chat"),
@@ -64,6 +64,7 @@ const els = {
 
 let lang = localStorage.getItem("lang") === "hi" ? "hi" : "en";
 let busy = false;
+const answers = [];   // one entry per bot answer: { resp, answerEl, bubble, hi }
 
 // ── Language ─────────────────────────────────────────────────
 function applyLanguage() {
@@ -80,7 +81,7 @@ function applyLanguage() {
   els.send.setAttribute("aria-label", t.send);
 
   els.examples.innerHTML = "";
-  t.examples.forEach((q) => {
+  EXAMPLES.forEach((q) => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "example";
@@ -88,12 +89,65 @@ function applyLanguage() {
     b.addEventListener("click", () => ask(q));
     els.examples.appendChild(b);
   });
+
+  answers.forEach(refreshAnswer);
+}
+
+// Show one answer in the current language. Hindi is translated once and cached.
+function refreshAnswer(entry) {
+  const t = TEXT[lang];
+  const note = entry.bubble.querySelector(".translate-note");
+  if (note) note.remove();
+
+  if (lang === "hi" && typeof entry.hi === "string") {
+    entry.answerEl.innerHTML = renderMarkdown(entry.hi);
+  } else {
+    entry.answerEl.innerHTML = renderMarkdown(entry.resp.answer || "");
+    if (lang === "hi") {
+      const failed = entry.hi === false;
+      entry.answerEl.after(el("div", "translate-note", failed ? t.translateFailed : t.translating));
+      if (entry.hi === undefined) translateAnswer(entry);
+    }
+  }
+
+  const oldSources = entry.bubble.querySelector(".sources");
+  const newSources = buildSources(entry.resp.sources || [], t);
+  if (oldSources && newSources) {
+    newSources.open = oldSources.open;
+    oldSources.replaceWith(newSources);
+  }
+  const fb = entry.bubble.querySelector(".feedback");
+  fb.querySelector(".feedback-label").textContent = t.helpful;
+  const thanks = fb.querySelector(".fb-thanks");
+  if (thanks) thanks.textContent = t.thanks;
+  const comment = fb.querySelector(".fb-comment");
+  if (comment) {
+    comment.querySelector("input").placeholder = t.whatWrong;
+    comment.querySelector("button").textContent = t.send;
+  }
+}
+
+async function translateAnswer(entry) {
+  entry.hi = null;   // in progress
+  try {
+    const r = await fetch("/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: entry.resp.answer }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    entry.hi = (await r.json()).text;
+  } catch (_) {
+    entry.hi = false;   // failed; switching language again retries
+  }
+  if (lang === "hi") refreshAnswer(entry);
 }
 
 document.querySelectorAll(".lang-switch button").forEach((b) => {
   b.addEventListener("click", () => {
     lang = b.dataset.lang;
     localStorage.setItem("lang", lang);
+    answers.forEach((a) => { if (a.hi === false) a.hi = undefined; });
     applyLanguage();
   });
 });
@@ -234,7 +288,7 @@ function buildFeedback(resp, t) {
       });
     } catch (_) { /* feedback is best-effort */ }
     box.querySelector(".fb-comment")?.remove();
-    box.appendChild(el("span", "fb-thanks", t.thanks));
+    box.appendChild(el("span", "fb-thanks", TEXT[lang].thanks));
   };
 
   up.addEventListener("click", () => send(true));
@@ -243,9 +297,9 @@ function buildFeedback(resp, t) {
     down.classList.add("selected");
     const row = el("form", "fb-comment");
     const input = el("input");
-    input.placeholder = t.whatWrong;
+    input.placeholder = TEXT[lang].whatWrong;
     input.maxLength = 500;
-    const btn = el("button", "", t.send);
+    const btn = el("button", "", TEXT[lang].send);
     btn.type = "submit";
     row.append(input, btn);
     row.addEventListener("submit", (e) => { e.preventDefault(); send(false, input.value.trim()); });
@@ -274,18 +328,20 @@ async function ask(question) {
     const r = await fetch("/query", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, language: lang }),
+      body: JSON.stringify({ question, language: "en" }),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const resp = await r.json();
 
     bubble.innerHTML = "";
-    const answer = el("div", "answer");
-    answer.innerHTML = renderMarkdown(resp.answer || "");
-    bubble.appendChild(answer);
+    const answerEl = el("div", "answer");
+    bubble.appendChild(answerEl);
     const sources = buildSources(resp.sources || [], t);
     if (sources) bubble.appendChild(sources);
     bubble.appendChild(buildFeedback(resp, t));
+    const entry = { resp, answerEl, bubble, hi: undefined };
+    answers.push(entry);
+    refreshAnswer(entry);
   } catch (err) {
     msg.classList.add("error");
     bubble.textContent = err instanceof TypeError ? t.offline : t.error;
@@ -317,6 +373,7 @@ els.form.addEventListener("submit", (e) => {
 els.newChat.addEventListener("click", () => {
   if (busy) return;
   els.messages.innerHTML = "";
+  answers.length = 0;
   els.welcome.hidden = false;
   els.input.focus();
 });

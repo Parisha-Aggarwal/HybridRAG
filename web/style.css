@@ -190,6 +190,7 @@ button { font: inherit; cursor: pointer; }
   font-size: 14px;
 }
 .fb-thanks { font-size: 13px; color: var(--green-700); }
+.translate-note { font-size: 13px; color: var(--muted); font-style: italic; margin-top: 6px; }
 
 /* ── Composer ───────────────────────────────────────────── */
 .composer-wrap {

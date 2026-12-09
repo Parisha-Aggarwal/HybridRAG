@@ -47,6 +47,14 @@ Return only the English question, nothing else.
 
 Question: {question}"""
 
+TRANSLATE_ANSWER_PROMPT = """Translate this answer for a rice farmer into simple Hindi (Devanagari script).
+Keep the same formatting (bold text, bullet lists, numbered lists).
+Keep pesticide names, product names, doses, units and numbers exactly as written.
+Return only the Hindi text, nothing else.
+
+Answer:
+{text}"""
+
 class GeminiLLM:
     def __init__(self):
         if settings.GEMINI_API_KEY == "set-me-in-dot-env":
@@ -70,6 +78,14 @@ class GeminiLLM:
         except Exception as e:
             print(f"[LLM] Translation failed, searching with the original question: {e}")
             return question
+
+    def translate_to_hindi(self, text: str) -> str:
+        """Translate an English answer into Hindi for display. Raises on failure."""
+        response = self.client.models.generate_content(
+            model=self.model_name,
+            contents=TRANSLATE_ANSWER_PROMPT.format(text=text),
+        )
+        return response.text.strip()
 
     def generate(self, question: str, retrieved_chunks, language: str = "en") -> str:
         context_parts = []

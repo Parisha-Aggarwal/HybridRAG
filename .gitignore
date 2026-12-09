@@ -13,3 +13,4 @@ data/indexes/
 data/test_indexes*/
 data/rag.db
 data/eval/results.json
+data/raw

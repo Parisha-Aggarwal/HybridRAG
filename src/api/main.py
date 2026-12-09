@@ -7,6 +7,7 @@ Endpoints:
   GET  /             — Farmer-facing chat website (files in web/)
   POST /ingest       — Add a document to the indexes
   POST /query        — Ask a question, get an answer + sources
+  POST /translate    — Translate an English answer into Hindi (website language toggle)
   POST /feedback     — Submit thumbs up/down for a response
   GET  /stats        — See feedback stats
   GET  /health       — Health check (useful for monitoring)
@@ -23,7 +24,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List, Literal
 from contextlib import asynccontextmanager
 
@@ -107,6 +108,9 @@ class QueryResponseModel(BaseModel):
     query_log_id: int
     language: str
     search_query: str            # English text used for retrieval
+
+class TranslateRequest(BaseModel):
+    text: str = Field(max_length=10000)
 
 class FeedbackRequest(BaseModel):
     query_log_id: int
@@ -208,6 +212,17 @@ def query(req: QueryRequest):
         language=response.language,
         search_query=response.search_query,
     )
+
+
+@app.post("/translate")
+def translate(req: TranslateRequest):
+    """Translate an English answer into Hindi. Used by the website's हिंदी toggle."""
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Text cannot be empty")
+    try:
+        return {"text": pipeline.llm.translate_to_hindi(req.text)}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Translation failed: {e}")
 
 
 @app.post("/feedback")

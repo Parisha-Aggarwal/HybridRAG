@@ -181,6 +181,9 @@ python run.py server
 # → http://localhost:8000/docs  (interactive API)
 ```
 
+On the website, questions are typed in English. The हिंदी toggle switches the
+page text to Hindi and shows each answer translated into Hindi (via `/translate`).
+
 Optional developer dashboard with retrieval scores, an ingest form and
 feedback stats (needs the server running, in a second terminal):
 
@@ -206,6 +209,7 @@ python run.py evaluate
 |---|---|---|
 | POST | `/ingest` | Add a document (text + optional catalog metadata) |
 | POST | `/query` | Ask a question, get answer + sources. `language`: `"en"` (default) or `"hi"` (Hindi question is translated to English for search; answer is in Hindi) |
+| POST | `/translate` | Translate an English answer into Hindi (used by the website's हिंदी toggle) |
 | POST | `/feedback` | Submit thumbs up/down |
 | GET | `/stats` | Feedback statistics |
 | GET | `/bad-responses` | Review failed responses |
